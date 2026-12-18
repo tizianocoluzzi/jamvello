@@ -23,6 +23,10 @@ _I know features are not numerical requirements but for now we'll keep it like t
 - Prevent users to interact with listeting queue
 - Have a social media structure with friends
 
+#### My proposals 
+- A ML preferences engine (like suggestion based on similar profiles or history)
+- A Photo based music suggestion (in order to satisfy the usage of a cam)
+
 ### System perspective
 - Having an admin accout 
 - Having some monitoring system (optional)
