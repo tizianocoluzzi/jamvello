@@ -1,0 +1,30 @@
+# Requirements 
+This files has the purpose of defining requirements for the application
+
+## Performance
+- latency for retrieving metadata <= 0.5s ??
+- latency for retrieving sons     <= 1.0s 
+- energy consuption for mobile app <= ??
+- time to process nearby users in edge <= ??
+
+
+## Features 
+_I know features are not numerical requirements but for now we'll keep it like this :)_
+
+### User Perspective
+
+- Search for music
+- Listen to music
+- Having playlist
+- Having a playing queue
+- See music of nearby users
+- Sharing listening queue with nearby users
+- Interact with nearby users listening queue
+- Prevent users to interact with listeting queue
+- Have a social media structure with friends
+
+### System perspective
+- Having an admin accout 
+- Having some monitoring system (optional)
+- Having some testing options
+- Moving automatically computation to the cloud whenever edge is not available
