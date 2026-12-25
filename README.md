@@ -11,3 +11,7 @@ The codebase contains the full implementation of every service so it has:
 - mobile client
 - edge server code
 
+## Backend starter
+
+Cloud API setup, status and frontend integration: [`src/backend/`](src/backend/README.md).
+
