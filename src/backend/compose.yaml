@@ -1,0 +1,43 @@
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: jamvello
+      POSTGRES_PASSWORD: local-only
+      POSTGRES_DB: jamvello
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U jamvello"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "127.0.0.1:6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  api:
+    build: .
+    ports:
+      - "127.0.0.1:8000:8000"
+    environment:
+      APP_ENV: development
+      AUTH_MODE: dev
+      DATABASE_URL: postgresql+psycopg://jamvello:local-only@db:5432/jamvello
+      REDIS_URL: redis://redis:6379/0
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    # Local integration only. Production migrations run once as a separate deployment job.
+    command: ["sh", "-c", ".venv/bin/alembic upgrade head && .venv/bin/python -m app.seed && exec .venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 8000"]
+volumes:
+  postgres_data:
