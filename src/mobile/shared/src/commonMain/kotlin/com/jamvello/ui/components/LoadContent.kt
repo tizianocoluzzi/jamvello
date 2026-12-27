@@ -13,16 +13,23 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import com.jamvello.data.Load
+import com.jamvello.ui.text
 import com.jamvello.ui.theme.ChartColors
+import jamvello.shared.generated.resources.Res
+import jamvello.shared.generated.resources.common_cancel
+import jamvello.shared.generated.resources.common_loading
+import jamvello.shared.generated.resources.common_older_content
+import jamvello.shared.generated.resources.common_try_again
+import org.jetbrains.compose.resources.stringResource
 
 /** Shows [content] once loaded; until then, that it is loading or why it failed. */
 @Composable
 fun <T> LoadContent(load: Load<T>, onRetry: () -> Unit, content: @Composable (T) -> Unit) {
     when (load) {
-        Load.Loading -> EmptyMessage("Loading…")
-        is Load.Failed -> LoadError(load.message, onRetry)
+        Load.Loading -> EmptyMessage(stringResource(Res.string.common_loading))
+        is Load.Failed -> LoadError(load.failure.text(), onRetry)
         is Load.Ready -> Column {
-            load.refreshError?.let { LoadError("Showing older content. $it", onRetry) }
+            load.refreshError?.let { LoadError(stringResource(Res.string.common_older_content, it.text()), onRetry) }
             content(load.value)
         }
     }
@@ -32,7 +39,12 @@ fun <T> LoadContent(load: Load<T>, onRetry: () -> Unit, content: @Composable (T)
 private fun LoadError(message: String, onRetry: () -> Unit) {
     Column(Modifier.padding(horizontal = 24.dp, vertical = 24.dp)) {
         ErrorText(message)
-        PillButton("Try again", onRetry, Modifier.padding(top = 12.dp), PillKind.SECONDARY)
+        PillButton(
+            text = stringResource(Res.string.common_try_again),
+            onClick = onRetry,
+            modifier = Modifier.padding(top = 12.dp),
+            kind = PillKind.SECONDARY,
+        )
     }
 }
 
@@ -42,7 +54,7 @@ fun ConfirmDialog(text: String, confirm: String, onConfirm: () -> Unit, onDismis
     containerColor = ChartColors.Paper,
     text = { Text(text, style = MaterialTheme.typography.bodyLarge, color = ChartColors.Ink) },
     confirmButton = { DialogButton(confirm, onConfirm) },
-    dismissButton = { DialogButton("Cancel", onDismiss) },
+    dismissButton = { DialogButton(stringResource(Res.string.common_cancel), onDismiss) },
 )
 
 @Composable
@@ -62,7 +74,7 @@ fun NameDialog(label: String, confirm: String, onConfirm: (String) -> Unit, onDi
             )
         },
         confirmButton = { DialogButton(confirm, submit) },
-        dismissButton = { DialogButton("Cancel", onDismiss) },
+        dismissButton = { DialogButton(stringResource(Res.string.common_cancel), onDismiss) },
     )
 }
 

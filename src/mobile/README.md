@@ -19,11 +19,16 @@ Use the run configurations provided by the run widget in your IDE's toolbar. You
 - Android app: `./gradlew :androidApp:assembleDebug`
 - iOS app: open the [/iosApp](./iosApp) directory in Xcode and run it from there.
 
+### Text and colours
+
+Texts are in `shared/src/commonMain/composeResources/values/strings.xml`, and the light and dark colours in `shared/src/commonMain/kotlin/com/jamvello/ui/theme/ChartColors.kt`. How they work is in the [mobile plan, section 4](../../Docs/mobile_plan.md#4-architecture).
+
 ### Running tests
 
 Use the run button in your IDE's editor gutter, or run tests using Gradle tasks:
 
-- Android tests: `./gradlew :shared:testAndroidHostTest`
+- Android tests, no phone needed: `./gradlew :shared:testAndroidHostTest`. The tests in `RealServerTest` are skipped unless `JAMVELLO_SERVER` gives the address of a running server.
+- Android tests on an emulator or phone: see the [mobile plan, section 6](../../Docs/mobile_plan.md#6-tests), which also explains what they need.
 - iOS tests: `./gradlew :shared:iosSimulatorArm64Test`
 
 ---

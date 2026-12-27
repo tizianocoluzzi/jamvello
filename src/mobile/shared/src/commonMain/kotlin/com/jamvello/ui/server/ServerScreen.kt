@@ -20,7 +20,22 @@ import com.jamvello.ui.components.ErrorText
 import com.jamvello.ui.components.LabelledField
 import com.jamvello.ui.components.PillButton
 import com.jamvello.ui.components.PillKind
+import com.jamvello.ui.text
 import com.jamvello.ui.theme.ChartColors
+import jamvello.shared.generated.resources.Res
+import jamvello.shared.generated.resources.server_address
+import jamvello.shared.generated.resources.server_connect
+import jamvello.shared.generated.resources.server_connecting
+import jamvello.shared.generated.resources.server_error_failed
+import jamvello.shared.generated.resources.server_error_invalid_address
+import jamvello.shared.generated.resources.server_error_local_network
+import jamvello.shared.generated.resources.server_note_address
+import jamvello.shared.generated.resources.server_note_logs_out
+import jamvello.shared.generated.resources.server_note_start
+import jamvello.shared.generated.resources.server_title
+import jamvello.shared.generated.resources.server_use_sample_data
+import jamvello.shared.generated.resources.server_using_sample_data
+import org.jetbrains.compose.resources.stringResource
 
 @Composable
 fun ServerScreen(
@@ -31,28 +46,50 @@ fun ServerScreen(
 ) {
     val address = rememberTextFieldState(state.current?.toString().orEmpty())
     val connect = { onConnect(address.text.toString()) }
-    ChartPage("Server", state.current?.toString() ?: "Using sample data", onBack) {
+    ChartPage(
+        title = stringResource(Res.string.server_title),
+        subtitle = state.current?.toString() ?: stringResource(Res.string.server_using_sample_data),
+        onBack = onBack,
+    ) {
         Column(
             verticalArrangement = Arrangement.spacedBy(16.dp),
             modifier = Modifier.imePadding().verticalScroll(rememberScrollState()).padding(24.dp),
         ) {
-            LabelledField("Address", address, KeyboardType.Uri, imeAction = ImeAction.Done, onDone = connect)
-            state.error?.let { ErrorText(it) }
-            PillButton(if (state.isChecking) "Connecting…" else "Connect", connect, Modifier.fillMaxWidth())
+            LabelledField(
+                label = stringResource(Res.string.server_address),
+                state = address,
+                keyboardType = KeyboardType.Uri,
+                imeAction = ImeAction.Done,
+                onDone = connect,
+            )
+            state.error?.let { ErrorText(it.text()) }
+            PillButton(
+                text = stringResource(
+                    if (state.isChecking) Res.string.server_connecting else Res.string.server_connect,
+                ),
+                onClick = connect,
+                modifier = Modifier.fillMaxWidth(),
+            )
             if (state.current != null) {
-                PillButton("Use sample data", onUseSampleData, Modifier.fillMaxWidth(), PillKind.SECONDARY)
+                PillButton(
+                    text = stringResource(Res.string.server_use_sample_data),
+                    onClick = onUseSampleData,
+                    modifier = Modifier.fillMaxWidth(),
+                    kind = PillKind.SECONDARY,
+                )
             }
-            Explanation("Changing the server logs you out.")
-            Explanation(
-                "To use your computer, connect it to the same Wi-Fi as this phone and enter its IP address, " +
-                    "for example 192.168.1.20. The port is 8000 unless you add another one.",
-            )
-            Explanation(
-                "On the computer, start the server with --host 0.0.0.0, or the phone can't reach it. " +
-                    "Then log in as chrision, tiziano or aldo, with any password.",
-            )
+            Explanation(stringResource(Res.string.server_note_logs_out))
+            Explanation(stringResource(Res.string.server_note_address))
+            Explanation(stringResource(Res.string.server_note_start))
         }
     }
+}
+
+@Composable
+private fun ServerError.text(): String = when (this) {
+    ServerError.InvalidAddress -> stringResource(Res.string.server_error_invalid_address)
+    ServerError.LocalNetworkRefused -> stringResource(Res.string.server_error_local_network)
+    is ServerError.Failed -> stringResource(Res.string.server_error_failed, address.toString(), failure.text())
 }
 
 @Composable

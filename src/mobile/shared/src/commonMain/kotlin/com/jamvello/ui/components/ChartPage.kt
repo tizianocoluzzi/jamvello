@@ -28,8 +28,10 @@ import androidx.compose.ui.unit.dp
 import com.jamvello.ui.theme.ChartColors
 import jamvello.shared.generated.resources.Res
 import jamvello.shared.generated.resources.chart_you
+import jamvello.shared.generated.resources.common_back
 import jamvello.shared.generated.resources.ic_chevron
 import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.stringResource
 
 /** Layout for pages the mockup does not include: a chart header with a white sheet below. */
 @Composable
@@ -61,13 +63,14 @@ private fun BoxScope.HeaderChart() = ChartImage(Res.drawable.chart_you, 412.dp, 
 
 @Composable
 fun BackButton(onBack: () -> Unit, modifier: Modifier = Modifier) {
+    val description = stringResource(Res.string.common_back)
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
             .size(48.dp)
             .clip(CircleShape)
             .clickable(role = Role.Button, onClick = onBack)
-            .semantics { contentDescription = "Back" },
+            .semantics { contentDescription = description },
     ) {
         Icon(
             painter = painterResource(Res.drawable.ic_chevron),

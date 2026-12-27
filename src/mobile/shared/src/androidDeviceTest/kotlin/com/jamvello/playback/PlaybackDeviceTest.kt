@@ -3,6 +3,8 @@ package com.jamvello.playback
 import android.app.Activity
 import android.content.Intent
 import androidx.test.platform.app.InstrumentationRegistry
+import com.jamvello.data.Failure
+import com.jamvello.data.FailureReason
 import com.jamvello.data.InMemoryStore
 import com.jamvello.data.PlayerState
 import com.jamvello.data.Song
@@ -28,7 +30,7 @@ class PlaybackDeviceTest {
     private val first = Song("first", "First", "Test", 30)
     private val second = Song("second", "Second", "Test", 4)
     private val setting = TestSoundSetting(InMemoryStore())
-    private val errors = mutableListOf<String>()
+    private val errors = mutableListOf<Failure>()
     private lateinit var activity: Activity
     private lateinit var player: Media3PlayerRepository
     private val state: PlayerState get() = player.state.value
@@ -91,7 +93,7 @@ class PlaybackDeviceTest {
         open { noAudio() }
         onMain { player.play(listOf(first)) }
         waitUntil("the error") { errors.isNotEmpty() && !state.isPlaying }
-        assertTrue("no audio yet" in errors.single(), errors.single())
+        assertEquals(Failure(FailureReason.MISSING_AUDIO), errors.single())
 
         setting.set(true)
         onMain { player.togglePlaying() }

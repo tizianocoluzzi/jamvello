@@ -13,6 +13,9 @@ import androidx.compose.ui.unit.dp
 import com.jamvello.data.QueuedSong
 import com.jamvello.data.Song
 import com.jamvello.ui.theme.ChartColors
+import jamvello.shared.generated.resources.Res
+import jamvello.shared.generated.resources.listening_artist_added_by
+import org.jetbrains.compose.resources.stringResource
 
 @Composable
 fun SongPickerSheet(title: String, songs: List<Song>, onPick: (Song) -> Unit, onDismiss: () -> Unit) =
@@ -38,7 +41,9 @@ fun SongSheet(
             itemsIndexed(songs) { index, queued ->
                 SongRow(
                     song = queued.song,
-                    subtitle = queued.song.artist + queued.addedBy?.let { ", added by $it" }.orEmpty(),
+                    subtitle = queued.addedBy?.let {
+                        stringResource(Res.string.listening_artist_added_by, queued.song.artist, it)
+                    } ?: queued.song.artist,
                     isCurrent = index == currentIndex,
                     onClick = { onPick(index) },
                 )

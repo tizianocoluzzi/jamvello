@@ -1,5 +1,8 @@
 package com.jamvello.data.remote
 
+import com.jamvello.data.Failure
+import com.jamvello.data.FailureReason
+
 /** A request that did not succeed. [code] comes from the server, or is one of the constants below. */
 class ApiException(val code: String, val status: Int? = null, message: String, cause: Throwable? = null) :
     Exception(message, cause) {
@@ -10,18 +13,18 @@ class ApiException(val code: String, val status: Int? = null, message: String, c
     /** The server works, but has no playable file for this song. */
     val isMissingAudio: Boolean get() = code in MISSING_AUDIO
 
-    /** What to tell the user. */
-    val userMessage: String
+    /** What the UI needs to explain the problem. */
+    val failure: Failure
         get() = when (code) {
-            NETWORK -> "Can't reach the server. Check that it is running and that you are on the same network."
-            BAD_RESPONSE -> "The server gave an answer the app doesn't understand."
-            "UNAUTHENTICATED" -> "The server doesn't recognise this account."
-            "NOT_FOUND" -> "This is no longer available."
-            "PLAYLIST_FULL" -> "This playlist is full."
-            "VALIDATION_ERROR" -> "The server didn't accept these details."
-            "CONFLICT" -> "This is already taken."
-            in MISSING_AUDIO -> "This song has no audio yet. Turn on Test sounds in Settings to hear a melody instead."
-            else -> message.orEmpty()
+            NETWORK -> Failure(FailureReason.NETWORK)
+            BAD_RESPONSE -> Failure(FailureReason.BAD_RESPONSE)
+            "UNAUTHENTICATED" -> Failure(FailureReason.UNKNOWN_ACCOUNT)
+            "NOT_FOUND" -> Failure(FailureReason.UNAVAILABLE)
+            "PLAYLIST_FULL" -> Failure(FailureReason.PLAYLIST_FULL)
+            "VALIDATION_ERROR" -> Failure(FailureReason.INVALID_DETAILS)
+            "CONFLICT" -> Failure(FailureReason.ALREADY_TAKEN)
+            in MISSING_AUDIO -> Failure(FailureReason.MISSING_AUDIO)
+            else -> Failure(FailureReason.OTHER, message?.takeIf { it.isNotBlank() })
         }
 
     companion object {

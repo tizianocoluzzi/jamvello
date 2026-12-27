@@ -19,7 +19,8 @@ import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.flow.update
 
 data class ExploreUiState(
-    val searchHint: String,
+    /** Whether places can be searched too. */
+    val hasLocationFeatures: Boolean,
     val query: String = "",
     val districts: List<District> = emptyList(),
     /** The songs matching [query], or all of them when it is blank. */
@@ -32,9 +33,7 @@ private const val TYPING_PAUSE_MS = 300L
 class ExploreViewModel(private val music: MusicRepository, private val player: PlayerRepository) : ViewModel() {
     private data class Search(val text: String = "", val attempt: Int = 0)
 
-    private val initialState = ExploreUiState(
-        if (music.hasLocationFeatures) "Search songs, artists or places" else "Search songs, artists or albums",
-    )
+    private val initialState = ExploreUiState(music.hasLocationFeatures)
     private val search = MutableStateFlow(Search())
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -45,7 +44,7 @@ class ExploreViewModel(private val music: MusicRepository, private val player: P
             try {
                 Load.Ready(music.searchSongs(search.text.trim()))
             } catch (e: ApiException) {
-                Load.Failed(e.userMessage)
+                Load.Failed(e.failure)
             },
         )
     }

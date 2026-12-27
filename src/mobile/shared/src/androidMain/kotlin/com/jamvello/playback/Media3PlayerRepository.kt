@@ -12,6 +12,8 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.util.Util
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
+import com.jamvello.data.Failure
+import com.jamvello.data.FailureReason
 import com.jamvello.data.PlayerRepository
 import com.jamvello.data.PlayerState
 import com.jamvello.data.Song
@@ -46,7 +48,7 @@ class Media3PlayerRepository(
     private val context: Context,
     private val library: AudioLibrary,
     initialState: PlayerState,
-    private val onError: (message: String) -> Unit,
+    private val onError: (failure: Failure) -> Unit,
 ) : PlayerRepository {
     private val _state = MutableStateFlow(initialState.copy(isPlaying = false))
     override val state = _state.asStateFlow()
@@ -165,7 +167,7 @@ class Media3PlayerRepository(
 
         override fun onPlayerError(error: PlaybackException) {
             val cause = error.cause
-            onError(if (cause is AudioUnavailableException) cause.message.orEmpty() else "Couldn't play this song.")
+            onError(if (cause is AudioUnavailableException) cause.failure else Failure(FailureReason.PLAYBACK))
         }
     }
 }

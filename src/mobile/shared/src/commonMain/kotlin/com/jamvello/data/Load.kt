@@ -9,10 +9,10 @@ import kotlinx.coroutines.flow.update
 /** Something that has to be fetched before it can be shown. */
 sealed interface Load<out T> {
     data object Loading : Load<Nothing>
-    data class Failed(val message: String) : Load<Nothing>
+    data class Failed(val failure: Failure) : Load<Nothing>
 
     /** [refreshError] is set when [value] is old because the last refresh failed. */
-    data class Ready<T>(val value: T, val refreshError: String? = null) : Load<T>
+    data class Ready<T>(val value: T, val refreshError: Failure? = null) : Load<T>
 }
 
 val <T> Load<T>.valueOrNull: T? get() = (this as? Load.Ready)?.value
@@ -34,7 +34,7 @@ class Refreshable<T>(private val fetch: suspend () -> T) {
             _state.value = Load.Ready(fetch())
         } catch (e: ApiException) {
             _state.update {
-                if (it is Load.Ready) it.copy(refreshError = e.userMessage) else Load.Failed(e.userMessage)
+                if (it is Load.Ready) it.copy(refreshError = e.failure) else Load.Failed(e.failure)
             }
         }
     }

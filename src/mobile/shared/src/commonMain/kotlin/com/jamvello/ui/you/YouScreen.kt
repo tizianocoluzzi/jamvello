@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -42,12 +43,27 @@ import com.jamvello.ui.playlist.summary
 import com.jamvello.ui.theme.ChartColors
 import jamvello.shared.generated.resources.Res
 import jamvello.shared.generated.resources.chart_you
+import jamvello.shared.generated.resources.common_loading
+import jamvello.shared.generated.resources.friends_title
 import jamvello.shared.generated.resources.ic_chevron
+import jamvello.shared.generated.resources.playlists_title
+import jamvello.shared.generated.resources.you_hide_near_home
+import jamvello.shared.generated.resources.you_hide_near_home_off
+import jamvello.shared.generated.resources.you_hide_near_home_on
+import jamvello.shared.generated.resources.you_load_failed
 import jamvello.shared.generated.resources.you_marea
+import jamvello.shared.generated.resources.you_most_played_description
 import jamvello.shared.generated.resources.you_notte
+import jamvello.shared.generated.resources.you_places_summary
 import jamvello.shared.generated.resources.you_salt
+import jamvello.shared.generated.resources.you_settings
+import jamvello.shared.generated.resources.you_share
+import jamvello.shared.generated.resources.you_share_everyone
+import jamvello.shared.generated.resources.you_share_friends
+import jamvello.shared.generated.resources.you_share_private
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.stringResource
 
 @Composable
 fun YouScreen(
@@ -85,33 +101,37 @@ fun YouScreen(
                     .padding(top = 16.dp, bottom = 13.dp),
             ) {
                 LinkRow(
-                    title = "Playlists",
+                    title = stringResource(Res.string.playlists_title),
                     subtitle = state.playlists.summary { it.summary },
                     onClick = onOpenPlaylists,
                 )
                 LinkRow(
-                    title = "Friends",
+                    title = stringResource(Res.string.friends_title),
                     subtitle = state.friends.summary { it.summary(state.hasLocationFeatures) },
                     onClick = onOpenFriends,
                 )
                 ToggleRow(
-                    title = "Share what I'm playing",
-                    subtitle = when (state.privacy.currentLevel) {
-                        PrivacyLevel.EVERYONE -> "Neighbours and friends can see it"
-                        PrivacyLevel.FRIENDS -> "Only friends can see it"
-                        PrivacyLevel.PRIVATE -> "No one can see it"
-                    },
+                    title = stringResource(Res.string.you_share),
+                    subtitle = stringResource(
+                        when (state.privacy.currentLevel) {
+                            PrivacyLevel.EVERYONE -> Res.string.you_share_everyone
+                            PrivacyLevel.FRIENDS -> Res.string.you_share_friends
+                            PrivacyLevel.PRIVATE -> Res.string.you_share_private
+                        },
+                    ),
                     isOn = state.privacy.isSharing,
                     onToggle = onSharingChange,
                     modifier = Modifier.heightIn(min = 78.dp).padding(horizontal = 24.dp),
                 )
                 if (state.hasLocationFeatures) ToggleRow(
-                    title = "Hide me near home",
-                    subtitle = if (state.privacy.hidesNearHome) {
-                        "No one sees you within 200 m"
-                    } else {
-                        "People can see you near home"
-                    },
+                    title = stringResource(Res.string.you_hide_near_home),
+                    subtitle = stringResource(
+                        if (state.privacy.hidesNearHome) {
+                            Res.string.you_hide_near_home_on
+                        } else {
+                            Res.string.you_hide_near_home_off
+                        },
+                    ),
                     isOn = state.privacy.hidesNearHome,
                     onToggle = onHideNearHomeChange,
                     modifier = Modifier.heightIn(min = 78.dp).padding(horizontal = 24.dp),
@@ -121,9 +141,10 @@ fun YouScreen(
     }
 }
 
-private fun <T> Load<T>.summary(describe: (T) -> String) = when (this) {
-    Load.Loading -> "Loading…"
-    is Load.Failed -> "Couldn't load"
+@Composable
+private fun <T> Load<T>.summary(describe: @Composable (T) -> String): String = when (this) {
+    Load.Loading -> stringResource(Res.string.common_loading)
+    is Load.Failed -> stringResource(Res.string.you_load_failed)
     is Load.Ready -> describe(value)
 }
 
@@ -137,14 +158,14 @@ private fun Header(state: YouUiState, onOpenSettings: () -> Unit) {
             Text(state.userName, style = MaterialTheme.typography.displaySmall, color = ChartColors.Ink)
             if (state.hasLocationFeatures) {
                 Text(
-                    text = "3 places shaped your island this month",
+                    text = stringResource(Res.string.you_places_summary),
                     style = MaterialTheme.typography.bodyLarge,
                     color = ChartColors.Ink,
                     modifier = Modifier.offset(y = 1.dp),
                 )
             }
         }
-        PillButton("Settings", onOpenSettings, Modifier.offset(y = 2.dp), PillKind.PAPER)
+        PillButton(stringResource(Res.string.you_settings), onOpenSettings, Modifier.offset(y = 2.dp), PillKind.PAPER)
     }
 }
 
@@ -162,7 +183,7 @@ private fun Place(
 ) {
     Image(
         painter = painterResource(island),
-        contentDescription = "Most played at $name: $song",
+        contentDescription = stringResource(Res.string.you_most_played_description, name, song),
         contentScale = ContentScale.FillBounds,
         modifier = Modifier.place(x, y, width, height),
     )
@@ -188,6 +209,6 @@ private fun LinkRow(title: String, subtitle: String, onClick: () -> Unit) {
             .padding(horizontal = 24.dp),
     ) {
         TitleAndSubtitle(title, subtitle, Modifier.weight(1f))
-        Image(painterResource(Res.drawable.ic_chevron), null, Modifier.size(24.dp))
+        Icon(painterResource(Res.drawable.ic_chevron), null, Modifier.size(24.dp), tint = ChartColors.Slate)
     }
 }

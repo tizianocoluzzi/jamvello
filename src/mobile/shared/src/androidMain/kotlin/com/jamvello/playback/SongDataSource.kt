@@ -13,6 +13,8 @@ import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.TransferListener
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy.LoadErrorInfo
+import com.jamvello.data.Failure
+import com.jamvello.data.FailureReason
 import com.jamvello.data.Song
 import com.jamvello.data.playback.AudioLibrary
 import com.jamvello.data.playback.SongAudio
@@ -29,8 +31,20 @@ internal val Song.uri: Uri
     get() = Uri.Builder().scheme("jamvello").authority("song").appendPath(id)
         .appendQueryParameter(SECONDS, durationSeconds.toString()).build()
 
-/** The [message] is for the user. Media3 recreates this class by name, so it needs exactly this constructor. */
-class AudioUnavailableException(message: String) : IOException(message)
+/**
+ * Media3 recreates this class by name, from the message alone. So it needs a constructor that takes only the message,
+ * and the message has to contain the whole [failure].
+ */
+class AudioUnavailableException(message: String) : IOException(message) {
+    constructor(failure: Failure) : this("${failure.reason.name}:${failure.serverMessage.orEmpty()}")
+
+    val failure: Failure
+        get() {
+            val text = message.orEmpty()
+            val reason = FailureReason.entries.find { it.name == text.substringBefore(':') }
+            return Failure(reason ?: FailureReason.PLAYBACK, text.substringAfter(':', "").ifEmpty { null })
+        }
+}
 
 /**
  * Reads a song from the server's link, or from a test melody. The link is requested on every opening because it
@@ -61,10 +75,10 @@ internal class SongDataSource(private val library: AudioLibrary?) : DataSource {
     }
 
     private fun find(songId: String): SongAudio = try {
-        val library = library ?: throw AudioUnavailableException("Open Jamvello to play this song.")
+        val library = library ?: throw AudioUnavailableException(Failure(FailureReason.APP_CLOSED))
         runBlocking { library.find(songId) }
     } catch (e: ApiException) {
-        throw AudioUnavailableException(e.userMessage).initCause(e)
+        throw AudioUnavailableException(e.failure).initCause(e)
     } catch (_: InterruptedException) {
         // The player no longer needs this song.
         throw InterruptedIOException()

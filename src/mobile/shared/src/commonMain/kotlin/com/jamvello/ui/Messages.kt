@@ -2,18 +2,24 @@ package com.jamvello.ui
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.jamvello.data.Failure
 import com.jamvello.data.remote.ApiException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 
-/** Short texts shown once at the bottom of the screen. */
+sealed interface Message {
+    data class Failed(val failure: Failure) : Message
+    data class SongSuggested(val songTitle: String, val neighbourName: String) : Message
+}
+
+/** Short messages shown once at the bottom of the screen. */
 class Messages {
-    private val channel = Channel<String>(Channel.BUFFERED)
+    private val channel = Channel<Message>(Channel.BUFFERED)
     val flow = channel.receiveAsFlow()
 
-    fun show(text: String) {
-        channel.trySend(text)
+    fun show(message: Message) {
+        channel.trySend(message)
     }
 }
 
@@ -22,6 +28,6 @@ fun ViewModel.launchReporting(messages: Messages, action: suspend () -> Unit) = 
     try {
         action()
     } catch (e: ApiException) {
-        messages.show(e.userMessage)
+        messages.show(Message.Failed(e.failure))
     }
 }

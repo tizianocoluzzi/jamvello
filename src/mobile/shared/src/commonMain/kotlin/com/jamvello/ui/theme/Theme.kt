@@ -1,10 +1,13 @@
 package com.jamvello.ui.theme
 
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.graphics.Color
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
@@ -18,30 +21,33 @@ import jamvello.shared.generated.resources.alegreya_sans_medium
 import jamvello.shared.generated.resources.alegreya_sans_medium_italic
 import org.jetbrains.compose.resources.Font
 
-/** The "Sounding chart" palette from the mockup. */
-object ChartColors {
-    val OpenWater = Color(0xFFEEF6F8)
-    val Swell = Color(0xFFD3E8EF)
-    val Shoal = Color(0xFFA3CFE0)
-    val Foreshore = Color(0xFFA8CFAE)
-    val Land = Color(0xFFF6DE93)
-    val Ink = Color(0xFF15263F)
-    val Slate = Color(0xFF4A5D75)
-    val Signal = Color(0xFFBF1363)
-    val Paper = Color(0xFFFFFFFF)
-}
+private val LightScheme = lightColorScheme(
+    primary = LightPalette.signal,
+    onPrimary = LightPalette.onSignal,
+    secondaryContainer = LightPalette.swell,
+    onSecondaryContainer = LightPalette.ink,
+    background = LightPalette.openWater,
+    onBackground = LightPalette.ink,
+    surface = LightPalette.paper,
+    onSurface = LightPalette.ink,
+    onSurfaceVariant = LightPalette.slate,
+    surfaceContainerLow = LightPalette.paper,
+)
 
-private val colorScheme = lightColorScheme(
-    primary = ChartColors.Signal,
-    onPrimary = ChartColors.Paper,
-    secondaryContainer = ChartColors.Swell,
-    onSecondaryContainer = ChartColors.Ink,
-    background = ChartColors.OpenWater,
-    onBackground = ChartColors.Ink,
-    surface = ChartColors.Paper,
-    onSurface = ChartColors.Ink,
-    onSurfaceVariant = ChartColors.Slate,
-    surfaceContainerLow = ChartColors.Paper,
+/** Also sets the inverse colours, used by the snackbar, because Material's dark defaults are lilac-grey. */
+private val DarkScheme = darkColorScheme(
+    primary = DarkPalette.signal,
+    onPrimary = DarkPalette.onSignal,
+    secondaryContainer = DarkPalette.swell,
+    onSecondaryContainer = DarkPalette.ink,
+    background = DarkPalette.openWater,
+    onBackground = DarkPalette.ink,
+    surface = DarkPalette.paper,
+    onSurface = DarkPalette.ink,
+    onSurfaceVariant = DarkPalette.slate,
+    surfaceContainerLow = DarkPalette.paper,
+    inverseSurface = DarkPalette.ink,
+    inverseOnSurface = DarkPalette.openWater,
 )
 
 /** Mockup styles: displaySmall Place, headlineSmall Title, titleLarge Name, titleMedium Text strong, bodyLarge Text, labelMedium Tab. */
@@ -77,7 +83,16 @@ val Typography.distance: TextStyle get() = bodyLarge.copy(fontStyle = FontStyle.
 
 val Typography.street: TextStyle get() = distance.copy(fontSize = 13.sp, lineHeight = 16.sp)
 
+/** Follows the system setting, like the drawables in `drawable-dark`. */
 @Composable
 fun JamvelloTheme(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = colorScheme, typography = chartTypography(), content = content)
+    val isDark = isSystemInDarkTheme()
+    MaterialTheme(colorScheme = if (isDark) DarkScheme else LightScheme, typography = chartTypography()) {
+        CompositionLocalProvider(
+            LocalChartPalette provides if (isDark) DarkPalette else LightPalette,
+            // The default is black, which would make the touch ripple invisible on dark water.
+            LocalContentColor provides if (isDark) DarkPalette.ink else LocalContentColor.current,
+            content = content,
+        )
+    }
 }

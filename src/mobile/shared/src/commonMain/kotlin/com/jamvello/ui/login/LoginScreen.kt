@@ -39,13 +39,29 @@ import com.jamvello.ui.components.PillKind
 import com.jamvello.ui.components.SheetShape
 import com.jamvello.ui.components.extraTopInset
 import com.jamvello.ui.components.place
+import com.jamvello.ui.text
 import com.jamvello.ui.theme.ChartColors
 import jamvello.shared.generated.resources.Res
+import jamvello.shared.generated.resources.app_name
 import jamvello.shared.generated.resources.chart_you
+import jamvello.shared.generated.resources.login_email
+import jamvello.shared.generated.resources.login_error_email_missing
+import jamvello.shared.generated.resources.login_error_invalid_name
+import jamvello.shared.generated.resources.login_error_invalid_username
+import jamvello.shared.generated.resources.login_error_local_network
+import jamvello.shared.generated.resources.login_error_password_missing
+import jamvello.shared.generated.resources.login_error_username_taken
+import jamvello.shared.generated.resources.login_password
+import jamvello.shared.generated.resources.login_server
+import jamvello.shared.generated.resources.login_submit
+import jamvello.shared.generated.resources.login_submitting
+import jamvello.shared.generated.resources.login_tagline
 import jamvello.shared.generated.resources.you_marea
 import jamvello.shared.generated.resources.you_notte
 import jamvello.shared.generated.resources.you_salt
 import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.pluralStringResource
+import org.jetbrains.compose.resources.stringResource
 
 @Composable
 fun LoginScreen(
@@ -72,9 +88,13 @@ fun LoginScreen(
                         Image(painterResource(Res.drawable.you_marea), null, Modifier.place(236.54, 294.29, 127.98, 115.5))
                         Image(painterResource(Res.drawable.you_notte), null, Modifier.place(62.0, 241.06, 90.06, 103.81))
                         Column(Modifier.offset(24.dp, 52.dp)) {
-                            Text("Jamvello", style = MaterialTheme.typography.displaySmall, color = ChartColors.Ink)
                             Text(
-                                text = "Hear the music around you",
+                                text = stringResource(Res.string.app_name),
+                                style = MaterialTheme.typography.displaySmall,
+                                color = ChartColors.Ink,
+                            )
+                            Text(
+                                text = stringResource(Res.string.login_tagline),
                                 style = MaterialTheme.typography.bodyLarge,
                                 color = ChartColors.Ink,
                                 modifier = Modifier.offset(y = 1.dp),
@@ -93,8 +113,8 @@ fun LoginScreen(
                     .navigationBarsPadding()
                     .padding(24.dp),
             ) {
-                LabelledField("Email", email, KeyboardType.Email)
-                FieldFrame("Password") { fieldModifier, textStyle, cursor, decorator ->
+                LabelledField(stringResource(Res.string.login_email), email, KeyboardType.Email)
+                FieldFrame(stringResource(Res.string.login_password)) { fieldModifier, textStyle, cursor, decorator ->
                     BasicSecureTextField(
                         state = password,
                         modifier = fieldModifier,
@@ -105,10 +125,30 @@ fun LoginScreen(
                         decorator = decorator,
                     )
                 }
-                state.error?.let { ErrorText(it) }
-                PillButton(if (state.isBusy) "Logging in…" else "Log in", submit, Modifier.fillMaxWidth())
-                PillButton("Server: $serverName", onOpenServer, Modifier.fillMaxWidth(), PillKind.SECONDARY)
+                state.error?.let { ErrorText(it.text()) }
+                PillButton(
+                    text = stringResource(if (state.isBusy) Res.string.login_submitting else Res.string.login_submit),
+                    onClick = submit,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                PillButton(
+                    text = stringResource(Res.string.login_server, serverName),
+                    onClick = onOpenServer,
+                    modifier = Modifier.fillMaxWidth(),
+                    kind = PillKind.SECONDARY,
+                )
             }
         }
     }
+}
+
+@Composable
+internal fun LoginError.text(): String = when (this) {
+    LoginError.EmailMissing -> stringResource(Res.string.login_error_email_missing)
+    LoginError.PasswordMissing -> stringResource(Res.string.login_error_password_missing)
+    LoginError.InvalidUsername -> stringResource(Res.string.login_error_invalid_username)
+    is LoginError.InvalidName -> pluralStringResource(Res.plurals.login_error_invalid_name, maxLength, maxLength)
+    LoginError.UsernameTaken -> stringResource(Res.string.login_error_username_taken)
+    LoginError.LocalNetworkRefused -> stringResource(Res.string.login_error_local_network)
+    is LoginError.Failed -> failure.text()
 }

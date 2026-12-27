@@ -49,7 +49,6 @@ import com.jamvello.ui.components.PillButton
 import com.jamvello.ui.components.PillKind
 import com.jamvello.ui.components.SheetShape
 import com.jamvello.ui.components.SongPickerSheet
-import com.jamvello.ui.components.count
 import com.jamvello.ui.components.extraTopInset
 import com.jamvello.ui.components.place
 import com.jamvello.ui.theme.ChartColors
@@ -57,16 +56,33 @@ import com.jamvello.ui.theme.distance
 import com.jamvello.ui.theme.street
 import jamvello.shared.generated.resources.Res
 import jamvello.shared.generated.resources.chart_nearby
+import jamvello.shared.generated.resources.common_distance_meters
+import jamvello.shared.generated.resources.common_listen_along
+import jamvello.shared.generated.resources.nearby_allow_location
 import jamvello.shared.generated.resources.nearby_amina
 import jamvello.shared.generated.resources.nearby_davide
 import jamvello.shared.generated.resources.nearby_giulia
+import jamvello.shared.generated.resources.nearby_location_notice
 import jamvello.shared.generated.resources.nearby_luca
+import jamvello.shared.generated.resources.nearby_neighbour_description
+import jamvello.shared.generated.resources.nearby_not_supported
+import jamvello.shared.generated.resources.nearby_people_in_earshot
+import jamvello.shared.generated.resources.nearby_playing_for
 import jamvello.shared.generated.resources.nearby_sara
+import jamvello.shared.generated.resources.nearby_suggest_song
+import jamvello.shared.generated.resources.nearby_suggest_song_to
 import jamvello.shared.generated.resources.nearby_teo
+import jamvello.shared.generated.resources.nearby_title
+import jamvello.shared.generated.resources.nearby_visibility_everyone
+import jamvello.shared.generated.resources.nearby_visibility_friends
+import jamvello.shared.generated.resources.nearby_visibility_private
+import jamvello.shared.generated.resources.nearby_you_marker
 import jamvello.shared.generated.resources.streets
 import jamvello.shared.generated.resources.you_marker
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.pluralStringResource
+import org.jetbrains.compose.resources.stringResource
 
 /** Where each sample neighbour sits on the mockup's chart, whose coastline is drawn around them. */
 private class IslandPlace(
@@ -139,7 +155,7 @@ fun NearbyScreen(
 
     if (isSuggesting && state.selected != null) {
         SongPickerSheet(
-            title = "Suggest a song to ${state.selected.name}",
+            title = stringResource(Res.string.nearby_suggest_song_to, state.selected.name),
             songs = state.songsToSuggest,
             onPick = {
                 isSuggesting = false
@@ -157,12 +173,16 @@ private fun Header(state: NearbyUiState, onToggleVisibility: () -> Unit) {
         modifier = Modifier.fillMaxWidth().padding(start = 24.dp, top = extraTopInset() + 56.dp, end = 24.dp),
     ) {
         Column(Modifier.weight(1f)) {
-            Text(state.districtName, style = MaterialTheme.typography.displaySmall, color = ChartColors.Ink)
+            Text(
+                text = if (state.canFindNeighbours) state.districtName else stringResource(Res.string.nearby_title),
+                style = MaterialTheme.typography.displaySmall,
+                color = ChartColors.Ink,
+            )
             Text(
                 text = if (state.canFindNeighbours) {
-                    "${count(state.neighbours.size, "person", "people")} in earshot"
+                    state.neighbours.size.let { pluralStringResource(Res.plurals.nearby_people_in_earshot, it, it) }
                 } else {
-                    "This server can't find people around you yet"
+                    stringResource(Res.string.nearby_not_supported)
                 },
                 style = MaterialTheme.typography.bodyLarge,
                 color = ChartColors.Ink,
@@ -170,11 +190,13 @@ private fun Header(state: NearbyUiState, onToggleVisibility: () -> Unit) {
             )
         }
         PillButton(
-            text = when (state.visibility) {
-                PrivacyLevel.EVERYONE -> "Visible"
-                PrivacyLevel.FRIENDS -> "Friends only"
-                PrivacyLevel.PRIVATE -> "Hidden"
-            },
+            text = stringResource(
+                when (state.visibility) {
+                    PrivacyLevel.EVERYONE -> Res.string.nearby_visibility_everyone
+                    PrivacyLevel.FRIENDS -> Res.string.nearby_visibility_friends
+                    PrivacyLevel.PRIVATE -> Res.string.nearby_visibility_private
+                },
+            ),
             onClick = onToggleVisibility,
             kind = PillKind.PAPER,
             modifier = Modifier.offset(y = 2.dp),
@@ -194,17 +216,23 @@ private fun LocationNotice(onAllow: () -> Unit) {
             .padding(20.dp),
     ) {
         Text(
-            text = "Jamvello uses your precise location to find who is playing music near you.",
+            text = stringResource(Res.string.nearby_location_notice),
             style = MaterialTheme.typography.bodyLarge,
             color = ChartColors.Ink,
         )
-        PillButton("Allow location", onAllow, Modifier.fillMaxWidth())
+        PillButton(stringResource(Res.string.nearby_allow_location), onAllow, Modifier.fillMaxWidth())
     }
 }
 
 @Composable
 private fun BoxScope.Streets() {
-    ChartImage(Res.drawable.streets, 447.dp, 777.dp, Modifier.offset((-13.5).dp, (-13.5).dp).alpha(0.85f))
+    ChartImage(
+        drawable = Res.drawable.streets,
+        width = 447.dp,
+        height = 777.dp,
+        modifier = Modifier.offset((-13.5).dp, (-13.5).dp).alpha(0.85f),
+        tint = ChartColors.Paper,
+    )
     StreetName("Via dei Volsci", centerX = 189.0, centerY = 256.8, degrees = 88f)
     StreetName("Via degli Equi", centerX = 327.5, centerY = 171.7, degrees = 3f)
     StreetName("Via dei Sabelli", centerX = 329.0, centerY = 660.0, degrees = 0f)
@@ -227,7 +255,11 @@ private fun Island(neighbour: Neighbour, onClick: () -> Unit) {
     val place = islandPlaces[neighbour.id] ?: return
     Image(
         painter = painterResource(place.drawable),
-        contentDescription = "${neighbour.name}, playing ${neighbour.song.title}",
+        contentDescription = stringResource(
+            Res.string.nearby_neighbour_description,
+            neighbour.name,
+            neighbour.song.title,
+        ),
         contentScale = ContentScale.FillBounds,
         modifier = Modifier
             .place(place.x, place.y, place.width, place.height)
@@ -239,7 +271,7 @@ private fun Island(neighbour: Neighbour, onClick: () -> Unit) {
     ) {
         Text(neighbour.name, style = MaterialTheme.typography.titleLarge, color = ChartColors.Ink)
         Text(
-            text = "${neighbour.distanceMeters} m",
+            text = stringResource(Res.string.common_distance_meters, neighbour.distanceMeters),
             style = MaterialTheme.typography.distance,
             color = ChartColors.Ink,
             modifier = Modifier.offset(y = (-3).dp),
@@ -251,9 +283,9 @@ private fun Island(neighbour: Neighbour, onClick: () -> Unit) {
 private fun YouMarker() {
     Image(painterResource(Res.drawable.you_marker), null, Modifier.place(162.0, 442.0, 56.0, 56.0))
     Text(
-        text = "You",
+        text = stringResource(Res.string.nearby_you_marker),
         style = MaterialTheme.typography.titleMedium,
-        color = ChartColors.Signal,
+        color = ChartColors.SignalTextOnMap,
         textAlign = TextAlign.Center,
         modifier = Modifier.offset(160.dp, 496.dp).width(60.dp),
     )
@@ -277,14 +309,19 @@ private fun SelectedNeighbour(
         Column {
             Text(neighbour.song.title, style = MaterialTheme.typography.headlineSmall, color = ChartColors.Ink)
             Text(
-                text = "${neighbour.song.artist}, playing for ${neighbour.name}",
+                text = stringResource(Res.string.nearby_playing_for, neighbour.song.artist, neighbour.name),
                 style = MaterialTheme.typography.bodyLarge,
                 color = ChartColors.Slate,
             )
         }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            PillButton("Listen along", onListenAlong, Modifier.weight(1f))
-            PillButton("Suggest a song", onSuggest, Modifier.weight(1f), PillKind.SECONDARY)
+            PillButton(stringResource(Res.string.common_listen_along), onListenAlong, Modifier.weight(1f))
+            PillButton(
+                text = stringResource(Res.string.nearby_suggest_song),
+                onClick = onSuggest,
+                modifier = Modifier.weight(1f),
+                kind = PillKind.SECONDARY,
+            )
         }
     }
 }

@@ -1,6 +1,7 @@
 package com.jamvello
 
 import com.jamvello.data.AuthRepository
+import com.jamvello.data.Failure
 import com.jamvello.data.FakeAuthRepository
 import com.jamvello.data.FakeMusicRepository
 import com.jamvello.data.FakePrivacyRepository
@@ -22,6 +23,7 @@ import com.jamvello.data.server.ServerMusicRepository
 import com.jamvello.data.server.ServerPrivacyRepository
 import com.jamvello.data.server.reportListening
 import com.jamvello.sensors.SensorSampler
+import com.jamvello.ui.Message
 import com.jamvello.ui.Messages
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -38,7 +40,7 @@ private const val SERVER_ADDRESS = "server-address"
 private const val LOG_OUT_LIMIT_MS = 2_000L
 
 typealias PlayerFactory =
-    (initialState: PlayerState, library: AudioLibrary, onError: (message: String) -> Unit) -> PlayerRepository
+    (initialState: PlayerState, library: AudioLibrary, onError: (failure: Failure) -> Unit) -> PlayerRepository
 
 /** Shows a player without sound, for tests and for iOS. */
 private val silentPlayer: PlayerFactory = { initialState, _, _ -> SilentPlayerRepository(initialState) }
@@ -71,6 +73,8 @@ class AppContainer(
         startNewSession()
     }
 
+    private fun showFailure(failure: Failure) = messages.show(Message.Failed(failure))
+
     private fun startNewSession() {
         val old = _session.value
         _session.value = newSession()
@@ -81,11 +85,11 @@ class AppContainer(
         val address = store.get(SERVER_ADDRESS)?.let(ServerAddress::parse)
         return if (address == null) {
             val library = AudioLibrary(testSounds)
-            sampleSession(library, createPlayer(SampleData.player, library, messages::show))
+            sampleSession(library, createPlayer(SampleData.player, library, ::showFailure))
         } else {
             val api = CloudApi(address)
             val library = AudioLibrary(testSounds, requestAudio = { api.playback(it) })
-            serverSession(api, store, library, createPlayer(PlayerState(), library, messages::show))
+            serverSession(api, store, library, createPlayer(PlayerState(), library, ::showFailure))
         }
     }
 }

@@ -67,7 +67,6 @@ import com.jamvello.ui.components.SongIsland
 import com.jamvello.ui.components.SongSheet
 import com.jamvello.ui.components.ToggleRow
 import com.jamvello.ui.components.asDuration
-import com.jamvello.ui.components.count
 import com.jamvello.ui.components.extraTopInset
 import com.jamvello.ui.components.place
 import com.jamvello.ui.theme.ChartColors
@@ -83,10 +82,34 @@ import jamvello.shared.generated.resources.ic_previous
 import jamvello.shared.generated.resources.ic_queue
 import jamvello.shared.generated.resources.listener_sara
 import jamvello.shared.generated.resources.listener_teo
+import jamvello.shared.generated.resources.listening_artist_test_sound
+import jamvello.shared.generated.resources.listening_close
 import jamvello.shared.generated.resources.listening_cover
+import jamvello.shared.generated.resources.listening_cover_description
+import jamvello.shared.generated.resources.listening_empty_explore
+import jamvello.shared.generated.resources.listening_empty_message
+import jamvello.shared.generated.resources.listening_empty_title
+import jamvello.shared.generated.resources.listening_listeners
+import jamvello.shared.generated.resources.listening_neighbours_can_add
+import jamvello.shared.generated.resources.listening_next_song
+import jamvello.shared.generated.resources.listening_next_up
+import jamvello.shared.generated.resources.listening_next_up_added_by
+import jamvello.shared.generated.resources.listening_no_listeners
+import jamvello.shared.generated.resources.listening_nothing_next
+import jamvello.shared.generated.resources.listening_open_queue
+import jamvello.shared.generated.resources.listening_pause
+import jamvello.shared.generated.resources.listening_play
+import jamvello.shared.generated.resources.listening_position
+import jamvello.shared.generated.resources.listening_position_state
+import jamvello.shared.generated.resources.listening_previous_song
+import jamvello.shared.generated.resources.listening_queue_title
+import jamvello.shared.generated.resources.listening_remove_saved_song
+import jamvello.shared.generated.resources.listening_save_song
 import jamvello.shared.generated.resources.loudness
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.pluralStringResource
+import org.jetbrains.compose.resources.stringResource
 import kotlin.math.roundToInt
 
 @Composable
@@ -136,7 +159,7 @@ fun ListeningScreen(
 
     if (isQueueOpen) {
         SongSheet(
-            title = "Queue",
+            title = stringResource(Res.string.listening_queue_title),
             songs = state.queue,
             currentIndex = state.index,
             onPick = {
@@ -150,34 +173,51 @@ fun ListeningScreen(
 
 @Composable
 private fun TopBar(state: PlayerState, onClose: () -> Unit, onOpenQueue: () -> Unit) {
-    IconButtonAt(Res.drawable.ic_close, "Close player", 33.0, 79.6, 17.77.dp, 10.18.dp, onClose)
+    IconButtonAt(
+        icon = Res.drawable.ic_close,
+        description = stringResource(Res.string.listening_close),
+        centerX = 33.0,
+        centerY = 79.6,
+        width = 17.77.dp,
+        height = 10.18.dp,
+        onClick = onClose,
+    )
     CenteredText(
-        text = when (state.listeners.size) {
-            0 -> "No one is listening along"
-            else -> "${count(state.listeners.size, "neighbour is", "neighbours are")} listening along"
+        text = when (val count = state.listeners.size) {
+            0 -> stringResource(Res.string.listening_no_listeners)
+            else -> pluralStringResource(Res.plurals.listening_listeners, count, count)
         },
         style = MaterialTheme.typography.bodyLarge,
         centerX = 206.0,
         y = 70.0,
         width = 270.0,
     )
-    IconButtonAt(Res.drawable.ic_queue, "Open queue", 379.0, 79.0, 19.93.dp, 15.6.dp, onOpenQueue)
+    IconButtonAt(
+        icon = Res.drawable.ic_queue,
+        description = stringResource(Res.string.listening_open_queue),
+        centerX = 379.0,
+        centerY = 79.0,
+        width = 19.93.dp,
+        height = 15.6.dp,
+        onClick = onOpenQueue,
+    )
 }
 
 /** The mockup only draws the large cover of "Marea bassa". Other songs use their smaller island. */
 @Composable
 private fun Cover(song: Song) {
+    val description = stringResource(Res.string.listening_cover_description, song.title)
     if (song.id == "marea-bassa") {
         Image(
             painter = painterResource(Res.drawable.listening_cover),
-            contentDescription = "${song.title} cover",
+            contentDescription = description,
             contentScale = ContentScale.FillBounds,
             modifier = Modifier.place(51.30, 170.09, 320.74, 271.44),
         )
     } else {
         SongIsland(
             song = song,
-            modifier = Modifier.place(91.0, 190.0, 240.0, 220.0).semantics { contentDescription = "${song.title} cover" },
+            modifier = Modifier.place(91.0, 190.0, 240.0, 220.0).semantics { contentDescription = description },
         )
     }
 }
@@ -206,7 +246,7 @@ private fun Listener(
     nameY: Double,
 ) {
     Image(painterResource(shape), null, Modifier.place(x, y, width, height))
-    CenteredText(name.take(1), MaterialTheme.typography.titleLarge, centerX, initialY, 40.0, ChartColors.Paper)
+    CenteredText(name.take(1), MaterialTheme.typography.titleLarge, centerX, initialY, 40.0, ChartColors.OnSignal)
     CenteredText(name, MaterialTheme.typography.bodyLarge, centerX, nameY, 100.0)
 }
 
@@ -221,7 +261,11 @@ private fun SongTitle(state: PlayerState, isSaved: Boolean, isTestSound: Boolean
             overflow = TextOverflow.Ellipsis,
         )
         Text(
-            text = state.current.artist + if (isTestSound) " (test sound)" else "",
+            text = if (isTestSound) {
+                stringResource(Res.string.listening_artist_test_sound, state.current.artist)
+            } else {
+                state.current.artist
+            },
             style = MaterialTheme.typography.bodyLarge,
             color = ChartColors.Ink,
             modifier = Modifier.offset(y = 1.dp),
@@ -229,11 +273,15 @@ private fun SongTitle(state: PlayerState, isSaved: Boolean, isTestSound: Boolean
     }
     IconButtonAt(
         icon = if (isSaved) Res.drawable.ic_heart_filled else Res.drawable.ic_heart,
-        description = if (isSaved) "Remove from saved songs" else "Save song",
+        description = stringResource(
+            if (isSaved) Res.string.listening_remove_saved_song else Res.string.listening_save_song,
+        ),
         centerX = 372.0,
         centerY = 538.0,
         width = 26.67.dp,
         height = 24.dp,
+        // The filled heart has its own colours: in the dark theme it needs a light outline on the map.
+        tint = if (isSaved) null else ChartColors.Ink,
         onClick = onToggleSaved,
     )
 }
@@ -249,6 +297,10 @@ private fun Progress(state: PlayerState, onSeek: (Int) -> Unit) {
     val position = draggedTo ?: state.positionSeconds
     val fraction = (position / duration.toFloat()).coerceIn(0f, 1f)
     val seek by rememberUpdatedState(onSeek)
+    val positionText = position.asDuration()
+    val durationText = duration.asDuration()
+    val description = stringResource(Res.string.listening_position)
+    val positionDescription = stringResource(Res.string.listening_position_state, positionText, durationText)
     Box(
         Modifier
             .place(24.0, 586.0, 364.0, 64.0)
@@ -268,8 +320,8 @@ private fun Progress(state: PlayerState, onSeek: (Int) -> Unit) {
                 }
             }
             .semantics {
-                contentDescription = "Song position"
-                stateDescription = "${position.asDuration()} of ${duration.asDuration()}"
+                contentDescription = description
+                stateDescription = positionDescription
                 progressBarRangeInfo = ProgressBarRangeInfo(position.toFloat(), 0f..duration.toFloat())
                 setProgress {
                     seek(it.roundToInt())
@@ -285,22 +337,24 @@ private fun Progress(state: PlayerState, onSeek: (Int) -> Unit) {
             modifier = Modifier.fillMaxSize().drawWithContent {
                 clipRect(right = size.width * fraction) { this@drawWithContent.drawContent() }
             },
+            colorFilter = ColorFilter.tint(ChartColors.Ink),
         )
+        val needle = ChartColors.Signal
         Canvas(Modifier.fillMaxSize()) {
             val x = size.width * fraction
             drawRoundRect(
-                color = ChartColors.Signal,
+                color = needle,
                 topLeft = Offset(x - 1.5.dp.toPx(), 0f),
                 size = Size(3.dp.toPx(), 58.dp.toPx()),
                 cornerRadius = CornerRadius(1.5.dp.toPx()),
             )
-            drawCircle(ChartColors.Signal, radius = 6.dp.toPx(), center = Offset(x, 58.dp.toPx()))
+            drawCircle(needle, radius = 6.dp.toPx(), center = Offset(x, 58.dp.toPx()))
         }
     }
     val style = MaterialTheme.typography.bodyLarge
-    Text(position.asDuration(), Modifier.offset(24.dp, 652.dp), style = style, color = ChartColors.Ink)
+    Text(positionText, Modifier.offset(24.dp, 652.dp), style = style, color = ChartColors.Ink)
     Text(
-        text = state.current.durationSeconds.asDuration(),
+        text = durationText,
         style = style,
         color = ChartColors.Ink,
         textAlign = TextAlign.End,
@@ -310,7 +364,16 @@ private fun Progress(state: PlayerState, onSeek: (Int) -> Unit) {
 
 @Composable
 private fun Controls(state: PlayerState, onTogglePlaying: () -> Unit, onNext: () -> Unit, onPrevious: () -> Unit) {
-    IconButtonAt(Res.drawable.ic_previous, "Previous song", 122.33, 704.0, 20.67.dp, 18.67.dp, onPrevious)
+    val description = stringResource(if (state.isPlaying) Res.string.listening_pause else Res.string.listening_play)
+    IconButtonAt(
+        icon = Res.drawable.ic_previous,
+        description = stringResource(Res.string.listening_previous_song),
+        centerX = 122.33,
+        centerY = 704.0,
+        width = 20.67.dp,
+        height = 18.67.dp,
+        onClick = onPrevious,
+    )
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
@@ -318,18 +381,27 @@ private fun Controls(state: PlayerState, onTogglePlaying: () -> Unit, onNext: ()
             .clip(CircleShape)
             .background(ChartColors.Signal)
             .clickable(role = Role.Button, onClick = onTogglePlaying)
-            .semantics { contentDescription = if (state.isPlaying) "Pause" else "Play" },
+            .semantics { contentDescription = description },
     ) {
         Image(
             painter = painterResource(if (state.isPlaying) Res.drawable.ic_pause else Res.drawable.ic_play),
             contentDescription = null,
             modifier = Modifier.size(16.dp, 20.dp),
+            colorFilter = ColorFilter.tint(ChartColors.OnSignal),
         )
     }
-    IconButtonAt(Res.drawable.ic_next, "Next song", 289.67, 704.0, 20.67.dp, 18.67.dp, onNext)
+    IconButtonAt(
+        icon = Res.drawable.ic_next,
+        description = stringResource(Res.string.listening_next_song),
+        centerX = 289.67,
+        centerY = 704.0,
+        width = 20.67.dp,
+        height = 18.67.dp,
+        onClick = onNext,
+    )
 }
 
-/** An icon at its mockup position with a 48 dp touch target. */
+/** An icon at its mockup position with a 48 dp touch target. A null [tint] keeps the colours of the drawable. */
 @Composable
 private fun IconButtonAt(
     icon: DrawableResource,
@@ -339,6 +411,7 @@ private fun IconButtonAt(
     width: Dp,
     height: Dp,
     onClick: () -> Unit,
+    tint: Color? = ChartColors.Ink,
 ) {
     Box(
         contentAlignment = Alignment.Center,
@@ -348,7 +421,12 @@ private fun IconButtonAt(
             .clickable(role = Role.Button, onClick = onClick)
             .semantics { contentDescription = description },
     ) {
-        Image(painterResource(icon), null, Modifier.size(width, height))
+        Image(
+            painter = painterResource(icon),
+            contentDescription = null,
+            modifier = Modifier.size(width, height),
+            colorFilter = tint?.let { ColorFilter.tint(it) },
+        )
     }
 }
 
@@ -380,11 +458,11 @@ private fun SharedQueueSetting(
 ) {
     val next = state.next
     ToggleRow(
-        title = "Neighbours can add songs",
+        title = stringResource(Res.string.listening_neighbours_can_add),
         subtitle = when {
-            next == null -> "Nothing is up next"
-            next.addedBy != null -> "Next up: ${next.song.title}, added by ${next.addedBy}"
-            else -> "Next up: ${next.song.title}"
+            next == null -> stringResource(Res.string.listening_nothing_next)
+            next.addedBy != null -> stringResource(Res.string.listening_next_up_added_by, next.song.title, next.addedBy)
+            else -> stringResource(Res.string.listening_next_up, next.song.title)
         },
         isOn = neighboursCanAdd,
         onToggle = onNeighboursCanAdd,
@@ -405,12 +483,16 @@ fun NothingPlayingScreen(onExplore: () -> Unit, modifier: Modifier = Modifier) {
         verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
         modifier = modifier.fillMaxSize().background(ChartColors.OpenWater).padding(24.dp),
     ) {
-        Text("Nothing playing", style = MaterialTheme.typography.displaySmall, color = ChartColors.Ink)
         Text(
-            text = "Pick a song in Explore or in one of your playlists.",
+            text = stringResource(Res.string.listening_empty_title),
+            style = MaterialTheme.typography.displaySmall,
+            color = ChartColors.Ink,
+        )
+        Text(
+            text = stringResource(Res.string.listening_empty_message),
             style = MaterialTheme.typography.bodyLarge,
             color = ChartColors.Ink,
         )
-        PillButton("Explore songs", onExplore)
+        PillButton(stringResource(Res.string.listening_empty_explore), onExplore)
     }
 }

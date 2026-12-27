@@ -28,6 +28,7 @@ import androidx.savedstate.read
 import com.jamvello.data.map
 import com.jamvello.data.remote.ServerAddress
 import com.jamvello.sensors.SensorViewModel
+import com.jamvello.ui.Message
 import com.jamvello.ui.components.MainNavigationBar
 import com.jamvello.ui.components.MainTab
 import com.jamvello.ui.explore.ExploreScreen
@@ -39,7 +40,9 @@ import com.jamvello.ui.friends.FriendsViewModel
 import com.jamvello.ui.listening.ListeningScreen
 import com.jamvello.ui.listening.ListeningViewModel
 import com.jamvello.ui.listening.NothingPlayingScreen
+import com.jamvello.ui.loadText
 import com.jamvello.ui.login.CreateProfileScreen
+import com.jamvello.ui.login.LoginError
 import com.jamvello.ui.login.LoginScreen
 import com.jamvello.ui.login.LoginStep
 import com.jamvello.ui.login.LoginViewModel
@@ -57,7 +60,10 @@ import com.jamvello.ui.theme.ChartColors
 import com.jamvello.ui.theme.JamvelloTheme
 import com.jamvello.ui.you.YouScreen
 import com.jamvello.ui.you.YouViewModel
+import jamvello.shared.generated.resources.Res
+import jamvello.shared.generated.resources.server_sample_data
 import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.stringResource
 
 private object Routes {
     const val LOGIN = "login"
@@ -100,7 +106,7 @@ private fun NavHostController.open(tab: MainTab) = navigate(tab.route) {
 fun App(container: AppContainer = remember { AppContainer() }) {
     val session by container.session.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
-    LaunchedEffect(container) { container.messages.flow.collect { snackbar.showSnackbar(it) } }
+    LaunchedEffect(container) { container.messages.flow.collect { snackbar.showSnackbar(it.loadText()) } }
 
     // A new session starts again from the login page, with new ViewModels. The same happens when Android restores the
     // app after closing it, because the user is no longer signed in.
@@ -125,7 +131,8 @@ private fun SessionContent(container: AppContainer, session: AppSession, snackba
     if (tab != null) SensorSampling(container)
 }
 
-private val AppSession.serverName: String get() = server?.toString() ?: "Sample data"
+private val AppSession.serverName: String
+    @Composable get() = server?.toString() ?: stringResource(Res.string.server_sample_data)
 
 /** Runs [action], first asking to use the local network if this address is on it. */
 private fun ServerAddress?.whenReachable(
@@ -168,7 +175,7 @@ private fun AppNavHost(navController: NavHostController, container: AppContainer
                     state = state,
                     serverName = session.serverName,
                     onLogIn = { email, password ->
-                        val refused = { viewModel.showError("Allow access to nearby devices to reach the server") }
+                        val refused = { viewModel.showError(LoginError.LocalNetworkRefused) }
                         session.server.whenReachable(withLocalNetwork, refused) { viewModel.logIn(email, password) }
                     },
                     onOpenServer = { navController.navigate(Routes.SERVER) { launchSingleTop = true } },
@@ -217,7 +224,7 @@ private fun NavGraphBuilder.mainTabs(
             },
             onToggleVisibility = viewModel::toggleVisibility,
             onSuggested = { neighbour, song ->
-                container.messages.show("${song.title} suggested to ${neighbour.name}")
+                container.messages.show(Message.SongSuggested(song.title, neighbour.name))
             },
         )
     }

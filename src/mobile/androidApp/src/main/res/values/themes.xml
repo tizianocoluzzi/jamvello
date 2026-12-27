@@ -1,0 +1,6 @@
+<resources>
+    <!-- Shown before Compose draws the first frame. Must match the light app background. -->
+    <style name="Theme.Jamvello" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">#EEF6F8</item>
+    </style>
+</resources>

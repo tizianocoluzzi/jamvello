@@ -34,12 +34,29 @@ import com.jamvello.ui.components.PillButton
 import com.jamvello.ui.components.PillKind
 import com.jamvello.ui.components.SongIsland
 import com.jamvello.ui.components.TitleAndSubtitle
-import com.jamvello.ui.components.count
 import com.jamvello.ui.theme.ChartColors
 import com.jamvello.ui.theme.distance
 import jamvello.shared.generated.resources.Res
+import jamvello.shared.generated.resources.common_distance_meters
+import jamvello.shared.generated.resources.friends_accept
+import jamvello.shared.generated.resources.friends_all
+import jamvello.shared.generated.resources.friends_decline
+import jamvello.shared.generated.resources.friends_empty
+import jamvello.shared.generated.resources.friends_further_away
+import jamvello.shared.generated.resources.friends_in_earshot
+import jamvello.shared.generated.resources.friends_music_not_shared
+import jamvello.shared.generated.resources.friends_music_private
+import jamvello.shared.generated.resources.friends_request_message
+import jamvello.shared.generated.resources.friends_requests
+import jamvello.shared.generated.resources.friends_song
+import jamvello.shared.generated.resources.friends_summary
+import jamvello.shared.generated.resources.friends_summary_in_earshot
+import jamvello.shared.generated.resources.friends_title
 import jamvello.shared.generated.resources.listener_sara
+import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.pluralStringResource
+import org.jetbrains.compose.resources.stringResource
 
 @Composable
 fun FriendsScreen(
@@ -50,25 +67,36 @@ fun FriendsScreen(
     onAnswer: (FriendRequest, accept: Boolean) -> Unit,
     onBack: () -> Unit,
 ) {
-    ChartPage("Friends", load.valueOrNull?.summary(hasLocationFeatures).orEmpty(), onBack) {
+    ChartPage(
+        title = stringResource(Res.string.friends_title),
+        subtitle = load.valueOrNull?.summary(hasLocationFeatures).orEmpty(),
+        onBack = onBack,
+    ) {
         LoadContent(load, onRetry) { list ->
             val (near, far) = list.friends.partition { it.distanceMeters != null }
             LazyColumn(contentPadding = PaddingValues(vertical = 12.dp)) {
-                if (list.requests.isNotEmpty()) item { SectionTitle("Requests") }
+                if (list.requests.isNotEmpty()) item { SectionTitle(stringResource(Res.string.friends_requests)) }
                 items(list.requests, key = { it.friendshipId }) { request ->
                     RequestRow(request, onAnswer = { onAnswer(request, it) })
                 }
-                if (list.friends.isEmpty()) item { EmptyMessage("You have no friends on Jamvello yet.") }
-                section("In earshot", near.sortedBy { it.distanceMeters }, onOpen)
-                section(if (hasLocationFeatures) "Further away" else "Your friends", far, onOpen)
+                if (list.friends.isEmpty()) item { EmptyMessage(stringResource(Res.string.friends_empty)) }
+                section(Res.string.friends_in_earshot, near.sortedBy { it.distanceMeters }, onOpen)
+                section(
+                    title = if (hasLocationFeatures) Res.string.friends_further_away else Res.string.friends_all,
+                    friends = far,
+                    onOpen = onOpen,
+                )
             }
         }
     }
 }
 
+@Composable
 fun FriendList.summary(hasLocationFeatures: Boolean): String {
-    val total = count(friends.size, "friend", "friends")
-    return if (hasLocationFeatures) "$total, ${friends.count { it.distanceMeters != null }} in earshot now" else total
+    val total = friends.size
+    if (!hasLocationFeatures) return pluralStringResource(Res.plurals.friends_summary, total, total)
+    val near = friends.count { it.distanceMeters != null }
+    return pluralStringResource(Res.plurals.friends_summary_in_earshot, total, total, near)
 }
 
 @Composable
@@ -77,10 +105,15 @@ private fun RequestRow(request: FriendRequest, onAnswer: (accept: Boolean) -> Un
         verticalArrangement = Arrangement.spacedBy(10.dp),
         modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 11.dp),
     ) {
-        TitleAndSubtitle(request.name, "@${request.username} wants to be your friend")
+        TitleAndSubtitle(request.name, stringResource(Res.string.friends_request_message, request.username))
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            PillButton("Accept", { onAnswer(true) }, Modifier.weight(1f))
-            PillButton("Decline", { onAnswer(false) }, Modifier.weight(1f), PillKind.SECONDARY)
+            PillButton(stringResource(Res.string.friends_accept), { onAnswer(true) }, Modifier.weight(1f))
+            PillButton(
+                text = stringResource(Res.string.friends_decline),
+                onClick = { onAnswer(false) },
+                modifier = Modifier.weight(1f),
+                kind = PillKind.SECONDARY,
+            )
         }
     }
 }
@@ -93,9 +126,9 @@ private fun SectionTitle(title: String) = Text(
     modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp).semantics { heading() },
 )
 
-private fun LazyListScope.section(title: String, friends: List<Friend>, onOpen: (Friend) -> Unit) {
+private fun LazyListScope.section(title: StringResource, friends: List<Friend>, onOpen: (Friend) -> Unit) {
     if (friends.isEmpty()) return
-    item { SectionTitle(title) }
+    item { SectionTitle(stringResource(title)) }
     items(friends, key = { it.id }) { FriendRow(it, onClick = { onOpen(it) }) }
 }
 
@@ -111,14 +144,18 @@ private fun FriendRow(friend: Friend, onClick: () -> Unit) {
         TitleAndSubtitle(
             title = friend.name,
             subtitle = when {
-                friend.hidesMusic -> "Keeps their music private"
-                song == null -> "Not sharing any music right now"
-                else -> "${song.title}, ${song.artist}"
+                friend.hidesMusic -> stringResource(Res.string.friends_music_private)
+                song == null -> stringResource(Res.string.friends_music_not_shared)
+                else -> stringResource(Res.string.friends_song, song.title, song.artist)
             },
             modifier = Modifier.weight(1f),
         )
         friend.distanceMeters?.let {
-            Text("$it m", style = MaterialTheme.typography.distance, color = ChartColors.Ink)
+            Text(
+                text = stringResource(Res.string.common_distance_meters, it),
+                style = MaterialTheme.typography.distance,
+                color = ChartColors.Ink,
+            )
         }
     }
 }

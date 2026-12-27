@@ -1,0 +1,6 @@
+<resources>
+    <!-- Shown before Compose draws the first frame. Must match the dark app background. -->
+    <style name="Theme.Jamvello" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#071826</item>
+    </style>
+</resources>

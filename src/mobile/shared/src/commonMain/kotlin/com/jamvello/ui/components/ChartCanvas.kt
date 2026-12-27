@@ -17,6 +17,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
@@ -50,13 +52,20 @@ fun extraTopInset(): Dp =
 fun Modifier.place(x: Double, y: Double, width: Double, height: Double): Modifier =
     offset(x.dp, y.dp).size(width.dp, height.dp)
 
-/** A chart drawing. It keeps its own size and may extend below its parent. */
+/** A chart drawing. It keeps its own size and may extend below its parent. [tint] is for drawings of one colour. */
 @Composable
-fun BoxScope.ChartImage(drawable: DrawableResource, width: Dp, height: Dp, modifier: Modifier = Modifier) {
+fun BoxScope.ChartImage(
+    drawable: DrawableResource,
+    width: Dp,
+    height: Dp,
+    modifier: Modifier = Modifier,
+    tint: Color? = null,
+) {
     Image(
         painter = painterResource(drawable),
         contentDescription = null,
         contentScale = ContentScale.FillBounds,
+        colorFilter = tint?.let { ColorFilter.tint(it) },
         modifier = Modifier
             .matchParentSize()
             .wrapContentSize(Alignment.TopStart, unbounded = true)

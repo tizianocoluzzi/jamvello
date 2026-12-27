@@ -1,6 +1,5 @@
 package com.jamvello.ui.explore
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,6 +20,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -48,8 +48,17 @@ import com.jamvello.ui.theme.ChartColors
 import com.jamvello.ui.theme.distance
 import jamvello.shared.generated.resources.Res
 import jamvello.shared.generated.resources.chart_explore
+import jamvello.shared.generated.resources.explore_district_description
+import jamvello.shared.generated.resources.explore_empty
+import jamvello.shared.generated.resources.explore_nothing_found
+import jamvello.shared.generated.resources.explore_search_hint_albums
+import jamvello.shared.generated.resources.explore_search_hint_places
+import jamvello.shared.generated.resources.explore_title
+import jamvello.shared.generated.resources.explore_top_song_description
 import jamvello.shared.generated.resources.ic_search
 import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.pluralStringResource
+import org.jetbrains.compose.resources.stringResource
 
 /** The header stays in place, so the scrolling chart starts this far down the mockup. */
 private val HEADER_BOTTOM = 160.dp
@@ -87,8 +96,22 @@ fun ExploreScreen(
                 .background(ChartColors.Land)
                 .padding(start = 24.dp, top = extraTopInset() + 52.dp, end = 24.dp, bottom = 10.dp),
         ) {
-            Text("Explore", style = MaterialTheme.typography.displaySmall, color = ChartColors.Ink)
-            SearchField(state.searchHint, onSearch, Modifier.padding(top = 12.dp))
+            Text(
+                text = stringResource(Res.string.explore_title),
+                style = MaterialTheme.typography.displaySmall,
+                color = ChartColors.Ink,
+            )
+            SearchField(
+                placeholder = stringResource(
+                    if (state.hasLocationFeatures) {
+                        Res.string.explore_search_hint_places
+                    } else {
+                        Res.string.explore_search_hint_albums
+                    },
+                ),
+                onSearch = onSearch,
+                modifier = Modifier.padding(top = 12.dp),
+            )
         }
         if (state.query.isBlank() && state.districts.isNotEmpty()) {
             DistrictChart(state.districts)
@@ -117,7 +140,7 @@ private fun SearchField(placeholder: String, onSearch: (String) -> Unit, modifie
                     .heightIn(min = 48.dp)
                     .padding(horizontal = 18.dp),
             ) {
-                Image(painterResource(Res.drawable.ic_search), null, Modifier.size(22.dp))
+                Icon(painterResource(Res.drawable.ic_search), null, Modifier.size(22.dp), tint = ChartColors.Ink)
                 Box(Modifier.weight(1f)) {
                     if (field.text.isEmpty()) {
                         Text(placeholder, style = MaterialTheme.typography.bodyLarge, color = ChartColors.Slate)
@@ -152,16 +175,22 @@ private fun DistrictRow(district: District, place: DistrictPlace) {
         Text(district.name, style = MaterialTheme.typography.headlineSmall, color = ChartColors.Ink)
         Text(district.whereabouts, style = MaterialTheme.typography.distance, color = ChartColors.Ink)
         Text(
-            text = "${district.sound}\n${district.peoplePlaying} people playing now.",
+            text = pluralStringResource(
+                Res.plurals.explore_district_description,
+                district.peoplePlaying,
+                district.peoplePlaying,
+                district.sound,
+            ),
             style = MaterialTheme.typography.bodyLarge,
             color = ChartColors.Ink,
         )
     }
+    val description = stringResource(Res.string.explore_top_song_description, district.name, district.topSong.title)
     SongIsland(
         song = district.topSong,
         modifier = Modifier
             .place(place.islandX, place.islandY, place.islandWidth, place.islandHeight)
-            .semantics { contentDescription = "Top song in ${district.name}: ${district.topSong.title}" },
+            .semantics { contentDescription = description },
     )
 }
 
@@ -169,8 +198,8 @@ private fun DistrictRow(district: District, place: DistrictPlace) {
 private fun SearchResults(state: ExploreUiState, songs: List<Song>, onPlay: (Song) -> Unit) {
     if (songs.isEmpty() && state.matchingDistricts.isEmpty()) {
         EmptyMessage(
-            if (state.query.isBlank()) "There are no songs here yet."
-            else "Nothing found for “${state.query.trim()}”. Try another name.",
+            if (state.query.isBlank()) stringResource(Res.string.explore_empty)
+            else stringResource(Res.string.explore_nothing_found, state.query.trim()),
         )
         return
     }
