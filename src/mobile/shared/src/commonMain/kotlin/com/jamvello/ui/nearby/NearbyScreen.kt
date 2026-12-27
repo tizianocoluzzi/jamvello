@@ -109,7 +109,7 @@ fun NearbyScreen(
                 // The chart has open water at the top, so a taller status bar only moves the header.
                 Box(Modifier.size(412.dp, 679.dp)) {
                     ChartImage(Res.drawable.chart_nearby, 412.dp, 915.dp)
-                    Streets()
+                    if (state.canFindNeighbours) Streets()
                     state.neighbours.forEach { neighbour ->
                         Island(
                             neighbour = neighbour,
@@ -159,7 +159,11 @@ private fun Header(state: NearbyUiState, onToggleVisibility: () -> Unit) {
         Column(Modifier.weight(1f)) {
             Text(state.districtName, style = MaterialTheme.typography.displaySmall, color = ChartColors.Ink)
             Text(
-                text = "${count(state.neighbours.size, "person", "people")} in earshot",
+                text = if (state.canFindNeighbours) {
+                    "${count(state.neighbours.size, "person", "people")} in earshot"
+                } else {
+                    "This server can't find people around you yet"
+                },
                 style = MaterialTheme.typography.bodyLarge,
                 color = ChartColors.Ink,
                 modifier = Modifier.offset(y = 1.dp),

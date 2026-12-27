@@ -133,21 +133,33 @@ fun TitleAndSubtitle(
     }
 }
 
-/** The song's cover, cut into an island. Songs without a drawing use a plain one. */
-val Song.island: DrawableResource
-    get() = when (id) {
-        "tetti" -> Res.drawable.explore_tetti
-        "glasshouse" -> Res.drawable.explore_glasshouse
-        "slow-tram" -> Res.drawable.explore_slow_tram
-        "notte-piena" -> Res.drawable.you_notte
-        "salt" -> Res.drawable.you_salt
-        else -> Res.drawable.explore_marea
-    }
+private val islands = listOf(
+    Res.drawable.explore_marea,
+    Res.drawable.explore_tetti,
+    Res.drawable.explore_glasshouse,
+    Res.drawable.explore_slow_tram,
+    Res.drawable.you_notte,
+    Res.drawable.you_salt,
+)
+
+/** The cover drawn for a sample song. Anything else always gets the same one of the six, chosen from its ID. */
+private fun islandFor(id: String): DrawableResource = when (id) {
+    "marea-bassa" -> Res.drawable.explore_marea
+    "tetti" -> Res.drawable.explore_tetti
+    "glasshouse" -> Res.drawable.explore_glasshouse
+    "slow-tram" -> Res.drawable.explore_slow_tram
+    "notte-piena" -> Res.drawable.you_notte
+    "salt" -> Res.drawable.you_salt
+    else -> islands[id.hashCode().mod(islands.size)]
+}
 
 @Composable
-fun SongIsland(song: Song, modifier: Modifier = Modifier) {
-    Image(painterResource(song.island), contentDescription = null, contentScale = ContentScale.Fit, modifier = modifier)
-}
+fun SongIsland(song: Song, modifier: Modifier = Modifier) = Island(song.id, modifier)
+
+/** [id] is a song's or a playlist's. */
+@Composable
+fun Island(id: String, modifier: Modifier = Modifier) =
+    Image(painterResource(islandFor(id)), contentDescription = null, contentScale = ContentScale.Fit, modifier = modifier)
 
 @Composable
 fun SongRow(

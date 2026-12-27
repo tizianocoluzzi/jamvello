@@ -26,6 +26,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.jamvello.data.Load
 import com.jamvello.data.PrivacyLevel
 import com.jamvello.ui.components.ChartCanvas
 import com.jamvello.ui.components.ChartImage
@@ -34,9 +35,10 @@ import com.jamvello.ui.components.PillKind
 import com.jamvello.ui.components.SheetShape
 import com.jamvello.ui.components.TitleAndSubtitle
 import com.jamvello.ui.components.ToggleRow
-import com.jamvello.ui.components.count
 import com.jamvello.ui.components.extraTopInset
 import com.jamvello.ui.components.place
+import com.jamvello.ui.friends.summary
+import com.jamvello.ui.playlist.summary
 import com.jamvello.ui.theme.ChartColors
 import jamvello.shared.generated.resources.Res
 import jamvello.shared.generated.resources.chart_you
@@ -65,10 +67,12 @@ fun YouScreen(
                 Box(Modifier.size(412.dp, 490.dp + extraTopInset())) {
                     ChartImage(Res.drawable.chart_you, 412.dp, 540.dp, Modifier.offset(y = extraTopInset()))
                     Box(Modifier.offset(y = extraTopInset())) {
-                        Place("Sapienza", "Salt", Res.drawable.you_salt, 215.5, 145.29, 99.95, 86.04, 268.0, 244.0)
-                        Place("Villa Mercede", "Marea bassa", Res.drawable.you_marea, 236.54, 294.29, 127.98, 115.5, 296.0, 418.0)
-                        Place("Termini", "Notte piena", Res.drawable.you_notte, 62.0, 241.06, 90.06, 103.81, 106.0, 350.0)
-                        Header(state.userName, onOpenSettings)
+                        if (state.hasLocationFeatures) {
+                            Place("Sapienza", "Salt", Res.drawable.you_salt, 215.5, 145.29, 99.95, 86.04, 268.0, 244.0)
+                            Place("Villa Mercede", "Marea bassa", Res.drawable.you_marea, 236.54, 294.29, 127.98, 115.5, 296.0, 418.0)
+                            Place("Termini", "Notte piena", Res.drawable.you_notte, 62.0, 241.06, 90.06, 103.81, 106.0, 350.0)
+                        }
+                        Header(state, onOpenSettings)
                     }
                 }
             }
@@ -82,12 +86,12 @@ fun YouScreen(
             ) {
                 LinkRow(
                     title = "Playlists",
-                    subtitle = "${state.playlistCount} saved, ${state.sharedPlaylistCount} shared with friends",
+                    subtitle = state.playlists.summary { it.summary },
                     onClick = onOpenPlaylists,
                 )
                 LinkRow(
                     title = "Friends",
-                    subtitle = "${count(state.friendCount, "friend", "friends")}, ${state.friendsInEarshot} in earshot now",
+                    subtitle = state.friends.summary { it.summary(state.hasLocationFeatures) },
                     onClick = onOpenFriends,
                 )
                 ToggleRow(
@@ -101,7 +105,7 @@ fun YouScreen(
                     onToggle = onSharingChange,
                     modifier = Modifier.heightIn(min = 78.dp).padding(horizontal = 24.dp),
                 )
-                ToggleRow(
+                if (state.hasLocationFeatures) ToggleRow(
                     title = "Hide me near home",
                     subtitle = if (state.privacy.hidesNearHome) {
                         "No one sees you within 200 m"
@@ -117,20 +121,28 @@ fun YouScreen(
     }
 }
 
+private fun <T> Load<T>.summary(describe: (T) -> String) = when (this) {
+    Load.Loading -> "Loading…"
+    is Load.Failed -> "Couldn't load"
+    is Load.Ready -> describe(value)
+}
+
 @Composable
-private fun Header(userName: String, onOpenSettings: () -> Unit) {
+private fun Header(state: YouUiState, onOpenSettings: () -> Unit) {
     Row(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         modifier = Modifier.offset(y = 52.dp).width(412.dp).padding(horizontal = 24.dp),
     ) {
         Column(Modifier.weight(1f)) {
-            Text(userName, style = MaterialTheme.typography.displaySmall, color = ChartColors.Ink)
-            Text(
-                text = "3 places shaped your island this month",
-                style = MaterialTheme.typography.bodyLarge,
-                color = ChartColors.Ink,
-                modifier = Modifier.offset(y = 1.dp),
-            )
+            Text(state.userName, style = MaterialTheme.typography.displaySmall, color = ChartColors.Ink)
+            if (state.hasLocationFeatures) {
+                Text(
+                    text = "3 places shaped your island this month",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = ChartColors.Ink,
+                    modifier = Modifier.offset(y = 1.dp),
+                )
+            }
         }
         PillButton("Settings", onOpenSettings, Modifier.offset(y = 2.dp), PillKind.PAPER)
     }

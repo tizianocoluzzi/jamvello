@@ -4,6 +4,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,8 +23,15 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.jamvello.data.Friend
+import com.jamvello.data.FriendList
+import com.jamvello.data.FriendRequest
+import com.jamvello.data.Load
+import com.jamvello.data.valueOrNull
 import com.jamvello.ui.components.ChartPage
 import com.jamvello.ui.components.EmptyMessage
+import com.jamvello.ui.components.LoadContent
+import com.jamvello.ui.components.PillButton
+import com.jamvello.ui.components.PillKind
 import com.jamvello.ui.components.SongIsland
 import com.jamvello.ui.components.TitleAndSubtitle
 import com.jamvello.ui.components.count
@@ -34,28 +42,60 @@ import jamvello.shared.generated.resources.listener_sara
 import org.jetbrains.compose.resources.painterResource
 
 @Composable
-fun FriendsScreen(state: FriendsUiState?, onOpen: (Friend) -> Unit, onBack: () -> Unit) {
-    val subtitle = state?.let { "${count(it.total, "friend", "friends")}, ${it.inEarshot.size} in earshot now" }
-    ChartPage("Friends", subtitle.orEmpty(), onBack) {
-        if (state == null) return@ChartPage
-        if (state.total == 0) EmptyMessage("You have no friends on Jamvello yet.")
-        LazyColumn(contentPadding = PaddingValues(vertical = 12.dp)) {
-            section("In earshot", state.inEarshot, onOpen)
-            section("Further away", state.others, onOpen)
+fun FriendsScreen(
+    load: Load<FriendList>,
+    hasLocationFeatures: Boolean,
+    onRetry: () -> Unit,
+    onOpen: (Friend) -> Unit,
+    onAnswer: (FriendRequest, accept: Boolean) -> Unit,
+    onBack: () -> Unit,
+) {
+    ChartPage("Friends", load.valueOrNull?.summary(hasLocationFeatures).orEmpty(), onBack) {
+        LoadContent(load, onRetry) { list ->
+            val (near, far) = list.friends.partition { it.distanceMeters != null }
+            LazyColumn(contentPadding = PaddingValues(vertical = 12.dp)) {
+                if (list.requests.isNotEmpty()) item { SectionTitle("Requests") }
+                items(list.requests, key = { it.friendshipId }) { request ->
+                    RequestRow(request, onAnswer = { onAnswer(request, it) })
+                }
+                if (list.friends.isEmpty()) item { EmptyMessage("You have no friends on Jamvello yet.") }
+                section("In earshot", near.sortedBy { it.distanceMeters }, onOpen)
+                section(if (hasLocationFeatures) "Further away" else "Your friends", far, onOpen)
+            }
         }
     }
 }
 
+fun FriendList.summary(hasLocationFeatures: Boolean): String {
+    val total = count(friends.size, "friend", "friends")
+    return if (hasLocationFeatures) "$total, ${friends.count { it.distanceMeters != null }} in earshot now" else total
+}
+
+@Composable
+private fun RequestRow(request: FriendRequest, onAnswer: (accept: Boolean) -> Unit) {
+    Column(
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 11.dp),
+    ) {
+        TitleAndSubtitle(request.name, "@${request.username} wants to be your friend")
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            PillButton("Accept", { onAnswer(true) }, Modifier.weight(1f))
+            PillButton("Decline", { onAnswer(false) }, Modifier.weight(1f), PillKind.SECONDARY)
+        }
+    }
+}
+
+@Composable
+private fun SectionTitle(title: String) = Text(
+    text = title,
+    style = MaterialTheme.typography.headlineSmall,
+    color = ChartColors.Ink,
+    modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp).semantics { heading() },
+)
+
 private fun LazyListScope.section(title: String, friends: List<Friend>, onOpen: (Friend) -> Unit) {
     if (friends.isEmpty()) return
-    item {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.headlineSmall,
-            color = ChartColors.Ink,
-            modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp).semantics { heading() },
-        )
-    }
+    item { SectionTitle(title) }
     items(friends, key = { it.id }) { FriendRow(it, onClick = { onOpen(it) }) }
 }
 
@@ -72,7 +112,7 @@ private fun FriendRow(friend: Friend, onClick: () -> Unit) {
             title = friend.name,
             subtitle = when {
                 friend.hidesMusic -> "Keeps their music private"
-                song == null -> "Not playing anything"
+                song == null -> "Not sharing any music right now"
                 else -> "${song.title}, ${song.artist}"
             },
             modifier = Modifier.weight(1f),

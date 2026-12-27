@@ -10,6 +10,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
@@ -24,6 +25,8 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.savedstate.read
+import com.jamvello.data.map
+import com.jamvello.data.remote.ServerAddress
 import com.jamvello.sensors.SensorViewModel
 import com.jamvello.ui.components.MainNavigationBar
 import com.jamvello.ui.components.MainTab
@@ -35,7 +38,10 @@ import com.jamvello.ui.friends.FriendsScreen
 import com.jamvello.ui.friends.FriendsViewModel
 import com.jamvello.ui.listening.ListeningScreen
 import com.jamvello.ui.listening.ListeningViewModel
+import com.jamvello.ui.listening.NothingPlayingScreen
+import com.jamvello.ui.login.CreateProfileScreen
 import com.jamvello.ui.login.LoginScreen
+import com.jamvello.ui.login.LoginStep
 import com.jamvello.ui.login.LoginViewModel
 import com.jamvello.ui.nearby.NearbyScreen
 import com.jamvello.ui.nearby.NearbyViewModel
@@ -45,6 +51,8 @@ import com.jamvello.ui.playlist.PlaylistsScreen
 import com.jamvello.ui.playlist.PlaylistsViewModel
 import com.jamvello.ui.profile.ProfileSettingsScreen
 import com.jamvello.ui.profile.ProfileSettingsViewModel
+import com.jamvello.ui.server.ServerScreen
+import com.jamvello.ui.server.ServerViewModel
 import com.jamvello.ui.theme.ChartColors
 import com.jamvello.ui.theme.JamvelloTheme
 import com.jamvello.ui.you.YouScreen
@@ -53,6 +61,7 @@ import kotlinx.coroutines.launch
 
 private object Routes {
     const val LOGIN = "login"
+    const val SERVER = "server"
     const val NEARBY = "nearby"
     const val EXPLORE = "explore"
     const val LISTENING = "listening"
@@ -77,7 +86,7 @@ private val MainTab.route: String
 
 /** Pages opened from "You" keep that tab selected. */
 private fun tabFor(route: String?): MainTab? = when (route) {
-    null, Routes.LOGIN -> null
+    null, Routes.LOGIN, Routes.SERVER -> null
     else -> MainTab.entries.find { it.route == route } ?: MainTab.YOU
 }
 
@@ -89,22 +98,45 @@ private fun NavHostController.open(tab: MainTab) = navigate(tab.route) {
 
 @Composable
 fun App(container: AppContainer = remember { AppContainer() }) {
-    JamvelloTheme {
-        val navController = rememberNavController()
-        val route = navController.currentBackStackEntryAsState().value?.destination?.route
-        val tab = tabFor(route)
-        val snackbar = remember { SnackbarHostState() }
+    val session by container.session.collectAsStateWithLifecycle()
+    val snackbar = remember { SnackbarHostState() }
+    LaunchedEffect(container) { container.messages.flow.collect { snackbar.showSnackbar(it) } }
 
-        Box(Modifier.fillMaxSize().background(ChartColors.OpenWater), contentAlignment = Alignment.TopCenter) {
-            Column(Modifier.widthIn(max = 480.dp).fillMaxSize()) {
-                Box(Modifier.weight(1f)) {
-                    AppNavHost(navController, container, snackbar)
-                    SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
-                }
-                if (tab != null) MainNavigationBar(tab, onSelect = navController::open)
+    // A new session starts again from the login page, with new ViewModels. The same happens when Android restores the
+    // app after closing it, because the user is no longer signed in.
+    JamvelloTheme { key(session) { SessionContent(container, session, snackbar) } }
+}
+
+@Composable
+private fun SessionContent(container: AppContainer, session: AppSession, snackbar: SnackbarHostState) {
+    val navController = rememberNavController()
+    val route = navController.currentBackStackEntryAsState().value?.destination?.route
+    val tab = tabFor(route)
+
+    Box(Modifier.fillMaxSize().background(ChartColors.OpenWater), contentAlignment = Alignment.TopCenter) {
+        Column(Modifier.widthIn(max = 480.dp).fillMaxSize()) {
+            Box(Modifier.weight(1f)) {
+                AppNavHost(navController, container, session)
+                SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
             }
+            if (tab != null) MainNavigationBar(tab, onSelect = navController::open)
         }
-        if (tab != null) SensorSampling(container)
+    }
+    if (tab != null) SensorSampling(container)
+}
+
+private val AppSession.serverName: String get() = server?.toString() ?: "Sample data"
+
+/** Runs [action], first asking to use the local network if this address is on it. */
+private fun ServerAddress?.whenReachable(
+    withLocalNetwork: ((Boolean) -> Unit) -> Unit,
+    onRefused: () -> Unit,
+    action: () -> Unit,
+) {
+    if (this == null || !isOnLocalNetwork) {
+        action()
+    } else {
+        withLocalNetwork { isGranted -> if (isGranted) action() else onRefused() }
     }
 }
 
@@ -118,36 +150,65 @@ private fun SensorSampling(container: AppContainer) {
 }
 
 @Composable
-private fun AppNavHost(navController: NavHostController, container: AppContainer, snackbar: SnackbarHostState) {
+private fun AppNavHost(navController: NavHostController, container: AppContainer, session: AppSession) {
     NavHost(navController, startDestination = Routes.LOGIN) {
         composable(Routes.LOGIN) {
-            val viewModel = viewModel { LoginViewModel() }
+            val viewModel = viewModel { LoginViewModel(session.auth) }
             val state by viewModel.uiState.collectAsStateWithLifecycle()
-            LaunchedEffect(state.isLoggedIn) {
-                if (state.isLoggedIn) {
+            val withLocalNetwork = rememberLocalNetworkPermission()
+            LaunchedEffect(state.step) {
+                if (state.step == LoginStep.DONE) {
                     navController.navigate(Routes.NEARBY) { popUpTo(Routes.LOGIN) { inclusive = true } }
                 }
             }
-            LoginScreen(state, viewModel::logIn)
+            if (state.step == LoginStep.CREATE_PROFILE) {
+                CreateProfileScreen(state, viewModel::createProfile, onBack = viewModel::startOver)
+            } else {
+                LoginScreen(
+                    state = state,
+                    serverName = session.serverName,
+                    onLogIn = { email, password ->
+                        val refused = { viewModel.showError("Allow access to nearby devices to reach the server") }
+                        session.server.whenReachable(withLocalNetwork, refused) { viewModel.logIn(email, password) }
+                    },
+                    onOpenServer = { navController.navigate(Routes.SERVER) { launchSingleTop = true } },
+                )
+            }
         }
-        mainTabs(navController, container, snackbar)
-        youPages(navController, container)
+        composable(Routes.SERVER) {
+            val viewModel = viewModel { ServerViewModel(container) }
+            val state by viewModel.uiState.collectAsStateWithLifecycle()
+            val withLocalNetwork = rememberLocalNetworkPermission()
+            ServerScreen(
+                state = state,
+                onConnect = { text ->
+                    viewModel.parse(text)?.let { address ->
+                        address.whenReachable(withLocalNetwork, viewModel::onLocalNetworkRefused) {
+                            viewModel.connect(address)
+                        }
+                    }
+                },
+                onUseSampleData = viewModel::useSampleData,
+                onBack = { navController.popBackStack() },
+            )
+        }
+        mainTabs(navController, container, session)
+        youPages(navController, container, session)
     }
 }
 
 private fun NavGraphBuilder.mainTabs(
     navController: NavHostController,
     container: AppContainer,
-    snackbar: SnackbarHostState,
+    session: AppSession,
 ) {
     composable(Routes.NEARBY) {
-        val viewModel = viewModel { NearbyViewModel(container.music, container.player, container.privacy) }
+        val viewModel = viewModel { NearbyViewModel(session.music, session.player, session.privacy, container.messages) }
         val state by viewModel.uiState.collectAsStateWithLifecycle()
         val permission = rememberLocationPermission()
-        val scope = rememberCoroutineScope()
         NearbyScreen(
             state = state,
-            showLocationNotice = !permission.isGranted,
+            showLocationNotice = state.canFindNeighbours && !permission.isGranted,
             onAllowLocation = permission.request,
             onSelect = viewModel::select,
             onListenAlong = {
@@ -156,16 +217,17 @@ private fun NavGraphBuilder.mainTabs(
             },
             onToggleVisibility = viewModel::toggleVisibility,
             onSuggested = { neighbour, song ->
-                scope.launch { snackbar.showSnackbar("${song.title} suggested to ${neighbour.name}") }
+                container.messages.show("${song.title} suggested to ${neighbour.name}")
             },
         )
     }
     composable(Routes.EXPLORE) {
-        val viewModel = viewModel { ExploreViewModel(container.music, container.player) }
+        val viewModel = viewModel { ExploreViewModel(session.music, session.player) }
         val state by viewModel.uiState.collectAsStateWithLifecycle()
         ExploreScreen(
             state = state,
             onSearch = viewModel::search,
+            onRetry = viewModel::retry,
             onPlay = {
                 viewModel.play(it)
                 navController.open(MainTab.LISTENING)
@@ -173,10 +235,20 @@ private fun NavGraphBuilder.mainTabs(
         )
     }
     composable(Routes.LISTENING) {
-        val viewModel = viewModel { ListeningViewModel(container.player) }
-        val state by viewModel.uiState.collectAsStateWithLifecycle()
+        val viewModel = viewModel { ListeningViewModel(session.music, session.player, session.privacy, container.messages) }
+        val testSoundSongIds by session.library.testSoundSongIds.collectAsStateWithLifecycle()
+        val state by viewModel.playerState.collectAsStateWithLifecycle()
+        val savedSongIds by viewModel.savedSongIds.collectAsStateWithLifecycle()
+        val settings by viewModel.settings.collectAsStateWithLifecycle()
+        if (state.queue.isEmpty()) {
+            NothingPlayingScreen(onExplore = { navController.open(MainTab.EXPLORE) })
+            return@composable
+        }
         ListeningScreen(
             state = state,
+            isSaved = state.current.id in savedSongIds,
+            isTestSound = state.current.id in testSoundSongIds,
+            neighboursCanAdd = settings.neighboursCanAdd,
             onClose = { navController.open(MainTab.NEARBY) },
             onTogglePlaying = viewModel::togglePlaying,
             onNext = viewModel::next,
@@ -188,7 +260,8 @@ private fun NavGraphBuilder.mainTabs(
         )
     }
     composable(Routes.YOU) {
-        val viewModel = viewModel { YouViewModel(container.music, container.privacy) }
+        val viewModel = viewModel { YouViewModel(session.music, session.privacy, container.messages) }
+        LaunchedEffect(Unit) { viewModel.refresh() }
         val state by viewModel.uiState.collectAsStateWithLifecycle()
         YouScreen(
             state = state,
@@ -201,22 +274,38 @@ private fun NavGraphBuilder.mainTabs(
     }
 }
 
-private fun NavGraphBuilder.youPages(navController: NavHostController, container: AppContainer) {
+private fun NavGraphBuilder.youPages(
+    navController: NavHostController,
+    container: AppContainer,
+    session: AppSession,
+) {
     composable(Routes.PLAYLISTS) {
-        val viewModel = viewModel { PlaylistsViewModel(container.music) }
+        val viewModel = viewModel { PlaylistsViewModel(session.music, container.messages) }
+        LaunchedEffect(Unit) { viewModel.refresh() }
         val playlists by viewModel.playlists.collectAsStateWithLifecycle()
         PlaylistsScreen(
-            playlists = playlists,
+            load = playlists,
+            onRetry = viewModel::refresh,
+            onCreate = viewModel::create,
             onOpen = { navController.navigate(Routes.playlist(it.id)) { launchSingleTop = true } },
             onBack = { navController.popBackStack() },
         )
     }
     composable(Routes.PLAYLIST) { entry ->
         val id = entry.arguments?.read { getString("id") }.orEmpty()
-        val viewModel = viewModel { PlaylistViewModel(id, container.music, container.player) }
+        val viewModel = viewModel { PlaylistViewModel(id, session.music, session.player, container.messages) }
+        LaunchedEffect(Unit) { viewModel.refresh() }
+        val songsToAdd by viewModel.songsToAdd.collectAsStateWithLifecycle()
         val playlist by viewModel.playlist.collectAsStateWithLifecycle()
         PlaylistScreen(
-            playlist = playlist,
+            load = playlist,
+            songsToAdd = songsToAdd,
+            onRetry = viewModel::refresh,
+            onStartAdding = viewModel::startAdding,
+            onStopAdding = viewModel::stopAdding,
+            onAdd = viewModel::add,
+            onRemove = viewModel::remove,
+            onDelete = { viewModel.delete(onDeleted = { navController.popBackStack() }) },
             onPlay = {
                 viewModel.play(it)
                 navController.open(MainTab.LISTENING)
@@ -225,20 +314,28 @@ private fun NavGraphBuilder.youPages(navController: NavHostController, container
         )
     }
     composable(Routes.FRIENDS) {
-        val viewModel = viewModel { FriendsViewModel(container.music) }
-        val state by viewModel.uiState.collectAsStateWithLifecycle()
+        val viewModel = viewModel { FriendsViewModel(session.music, container.messages) }
+        LaunchedEffect(Unit) { viewModel.refresh() }
+        val friends by viewModel.friends.collectAsStateWithLifecycle()
         FriendsScreen(
-            state = state,
+            load = friends,
+            hasLocationFeatures = viewModel.hasLocationFeatures,
+            onRetry = viewModel::refresh,
+            onAnswer = viewModel::answer,
             onOpen = { navController.navigate(Routes.friend(it.id)) { launchSingleTop = true } },
             onBack = { navController.popBackStack() },
         )
     }
     composable(Routes.FRIEND) { entry ->
         val id = entry.arguments?.read { getString("id") }.orEmpty()
-        val viewModel = viewModel { FriendProfileViewModel(id, container.music, container.player) }
-        val friend by viewModel.friend.collectAsStateWithLifecycle()
+        val viewModel = viewModel { FriendProfileViewModel(id, session.music, session.player, container.messages) }
+        LaunchedEffect(Unit) { viewModel.refresh() }
+        val friends by viewModel.friends.collectAsStateWithLifecycle()
         FriendProfileScreen(
-            friend = friend,
+            load = friends.map(viewModel::find),
+            hasLocationFeatures = viewModel.hasLocationFeatures,
+            onRetry = viewModel::refresh,
+            onRemove = { viewModel.remove(onRemoved = { navController.popBackStack() }) },
             onListenAlong = {
                 viewModel.listenAlong(it)
                 navController.open(MainTab.LISTENING)
@@ -248,12 +345,19 @@ private fun NavGraphBuilder.youPages(navController: NavHostController, container
         )
     }
     composable(Routes.PROFILE_SETTINGS) {
-        val viewModel = viewModel { ProfileSettingsViewModel(container.music, container.privacy) }
+        val viewModel = viewModel { ProfileSettingsViewModel(session.music, session.privacy, container.messages) }
+        val playsTestSounds by container.testSounds.isOn.collectAsStateWithLifecycle()
+        val scope = rememberCoroutineScope()
         val settings by viewModel.settings.collectAsStateWithLifecycle()
         ProfileSettingsScreen(
             userName = viewModel.userName,
             defaultLevel = settings.defaultLevel,
+            serverName = session.serverName,
+            playsTestSounds = playsTestSounds,
+            onTestSounds = container.testSounds::set,
             onSelectLevel = viewModel::setDefaultLevel,
+            onOpenServer = { navController.navigate(Routes.SERVER) { launchSingleTop = true } },
+            onLogOut = { scope.launch { container.logOut() } },
             onBack = { navController.popBackStack() },
         )
     }

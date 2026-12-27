@@ -146,12 +146,15 @@ class AppInterfaceTest {
         for (name in listOf("San Lorenzo", "Pigneto", "Testaccio", "Ostia")) text(name).assertExists()
 
         described("Search songs, artists or places").performTextInput("tet")
-        text("Ada Conti").assertIsDisplayed()
+        waitFor("Ada Conti")
         described("Search songs, artists or places").performTextInput("xyz")
-        text("Nothing found", substring = true).assertIsDisplayed()
+        waitFor("Nothing found")
     }
 
-    private fun text(text: String, substring: Boolean) = compose.onNodeWithText(text, substring = substring)
+    /** The search waits for a pause in typing. */
+    private fun waitFor(text: String) = compose.waitUntil(5_000) {
+        compose.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty()
+    }
 
     @Test
     fun youShowsLibraryAndSharingControlsVisibility() {
@@ -255,5 +258,56 @@ class AppInterfaceTest {
 
         described("Back").performClick()
         text("Only friends can see it").assertExists()
+    }
+
+    @Test
+    fun playlistsCanBeCreatedFilledAndDeleted() {
+        openFromYou("Playlists")
+        text("New playlist").performClick()
+        described("Playlist name").performTextInput("Exam week")
+        text("Create").performClick()
+        text("Exam week").performClick()
+        text("This playlist has no songs yet.").assertIsDisplayed()
+
+        text("Add a song").performClick()
+        text("Slow tram").performClick()
+        text("1 song").assertIsDisplayed()
+        described("Remove Slow tram").performClick()
+        text("0 songs").assertIsDisplayed()
+
+        text("Delete playlist").performClick()
+        text("Delete").performClick()
+        text("8 saved, 2 shared with friends").assertIsDisplayed()
+        text("Exam week").assertDoesNotExist()
+    }
+
+    @Test
+    fun friendRequestsCanBeAccepted() {
+        openFromYou("Friends")
+        text("@leo wants to be your friend").assertIsDisplayed()
+        text("Accept").performClick()
+        text("15 friends, 3 in earshot now").assertIsDisplayed()
+        text("@leo wants to be your friend").assertDoesNotExist()
+    }
+
+    @Test
+    fun theServerPageOpensFromLoginAndChecksTheAddress() {
+        text("Server: Sample data").performScrollTo().performClick()
+        text("Using sample data").assertIsDisplayed()
+        described("Address").performTextInput("not an address")
+        text("Connect").performClick()
+        text("Enter an address such as 192.168.1.20:8000").assertIsDisplayed()
+        described("Back").performClick()
+        text("Log in").assertExists()
+    }
+
+    @Test
+    fun theServerPageOpensFromSettingsAndLoggingOutReturnsToLogin() {
+        openFromYou("Settings")
+        text("Server").performScrollTo().performClick()
+        described("Address").assertIsDisplayed()
+        described("Back").performClick()
+        text("Log out").performScrollTo().performClick()
+        waitFor("Hear the music around you")
     }
 }

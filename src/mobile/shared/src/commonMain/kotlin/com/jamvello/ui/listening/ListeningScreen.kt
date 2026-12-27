@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -60,6 +61,7 @@ import com.jamvello.data.PlayerState
 import com.jamvello.data.Song
 import com.jamvello.ui.components.ChartCanvas
 import com.jamvello.ui.components.ChartImage
+import com.jamvello.ui.components.PillButton
 import com.jamvello.ui.components.SheetShape
 import com.jamvello.ui.components.SongIsland
 import com.jamvello.ui.components.SongSheet
@@ -90,6 +92,9 @@ import kotlin.math.roundToInt
 @Composable
 fun ListeningScreen(
     state: PlayerState,
+    isSaved: Boolean,
+    isTestSound: Boolean,
+    neighboursCanAdd: Boolean,
     onClose: () -> Unit,
     onTogglePlaying: () -> Unit,
     onNext: () -> Unit,
@@ -113,7 +118,7 @@ fun ListeningScreen(
                         TopBar(state, onClose, onOpenQueue = { isQueueOpen = true })
                         Cover(state.current)
                         Listeners(state.listeners)
-                        SongTitle(state, onToggleSaved)
+                        SongTitle(state, isSaved, isTestSound, onToggleSaved)
                         Progress(state, onSeek)
                         Controls(state, onTogglePlaying, onNext, onPrevious)
                     }
@@ -123,6 +128,7 @@ fun ListeningScreen(
         }
         SharedQueueSetting(
             state = state,
+            neighboursCanAdd = neighboursCanAdd,
             onNeighboursCanAdd = onNeighboursCanAdd,
             modifier = Modifier.align(Alignment.BottomCenter).onSizeChanged { sheetHeightPx = it.height },
         )
@@ -205,7 +211,7 @@ private fun Listener(
 }
 
 @Composable
-private fun SongTitle(state: PlayerState, onToggleSaved: () -> Unit) {
+private fun SongTitle(state: PlayerState, isSaved: Boolean, isTestSound: Boolean, onToggleSaved: () -> Unit) {
     Column(Modifier.offset(24.dp, 512.dp).width(320.dp)) {
         Text(
             text = state.current.title,
@@ -215,13 +221,12 @@ private fun SongTitle(state: PlayerState, onToggleSaved: () -> Unit) {
             overflow = TextOverflow.Ellipsis,
         )
         Text(
-            text = state.current.artist,
+            text = state.current.artist + if (isTestSound) " (test sound)" else "",
             style = MaterialTheme.typography.bodyLarge,
             color = ChartColors.Ink,
             modifier = Modifier.offset(y = 1.dp),
         )
     }
-    val isSaved = state.current.id in state.savedSongIds
     IconButtonAt(
         icon = if (isSaved) Res.drawable.ic_heart_filled else Res.drawable.ic_heart,
         description = if (isSaved) "Remove from saved songs" else "Save song",
@@ -233,11 +238,16 @@ private fun SongTitle(state: PlayerState, onToggleSaved: () -> Unit) {
     )
 }
 
-/** Loudness over time: the played part is darker, up to the needle. Tap or drag to jump within the song. */
+/**
+ * Loudness over time: the played part is darker, up to the needle. Tap or drag to jump within the song. The jump
+ * happens at the end of a drag, because each one may need a new connection to the server.
+ */
 @Composable
 private fun Progress(state: PlayerState, onSeek: (Int) -> Unit) {
     val duration = state.current.durationSeconds
-    val fraction = state.positionSeconds / duration.toFloat()
+    var draggedTo by remember(state.current.id) { mutableStateOf<Int?>(null) }
+    val position = draggedTo ?: state.positionSeconds
+    val fraction = (position / duration.toFloat()).coerceIn(0f, 1f)
     val seek by rememberUpdatedState(onSeek)
     Box(
         Modifier
@@ -246,15 +256,21 @@ private fun Progress(state: PlayerState, onSeek: (Int) -> Unit) {
                 detectTapGestures { seek((it.x / size.width * duration).roundToInt()) }
             }
             .pointerInput(duration) {
-                detectHorizontalDragGestures { change, _ ->
+                detectHorizontalDragGestures(
+                    onDragEnd = {
+                        draggedTo?.let { seek(it) }
+                        draggedTo = null
+                    },
+                    onDragCancel = { draggedTo = null },
+                ) { change, _ ->
                     change.consume()
-                    seek((change.position.x / size.width * duration).roundToInt().coerceIn(0, duration))
+                    draggedTo = (change.position.x / size.width * duration).roundToInt().coerceIn(0, duration)
                 }
             }
             .semantics {
                 contentDescription = "Song position"
-                stateDescription = "${state.positionSeconds.asDuration()} of ${duration.asDuration()}"
-                progressBarRangeInfo = ProgressBarRangeInfo(state.positionSeconds.toFloat(), 0f..duration.toFloat())
+                stateDescription = "${position.asDuration()} of ${duration.asDuration()}"
+                progressBarRangeInfo = ProgressBarRangeInfo(position.toFloat(), 0f..duration.toFloat())
                 setProgress {
                     seek(it.roundToInt())
                     true
@@ -282,7 +298,7 @@ private fun Progress(state: PlayerState, onSeek: (Int) -> Unit) {
         }
     }
     val style = MaterialTheme.typography.bodyLarge
-    Text(state.positionSeconds.asDuration(), Modifier.offset(24.dp, 652.dp), style = style, color = ChartColors.Ink)
+    Text(position.asDuration(), Modifier.offset(24.dp, 652.dp), style = style, color = ChartColors.Ink)
     Text(
         text = state.current.durationSeconds.asDuration(),
         style = style,
@@ -358,6 +374,7 @@ private fun CenteredText(
 @Composable
 private fun SharedQueueSetting(
     state: PlayerState,
+    neighboursCanAdd: Boolean,
     onNeighboursCanAdd: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -369,7 +386,7 @@ private fun SharedQueueSetting(
             next.addedBy != null -> "Next up: ${next.song.title}, added by ${next.addedBy}"
             else -> "Next up: ${next.song.title}"
         },
-        isOn = state.neighboursCanAdd,
+        isOn = neighboursCanAdd,
         onToggle = onNeighboursCanAdd,
         titleStyle = MaterialTheme.typography.titleMedium,
         modifier = modifier
@@ -379,4 +396,21 @@ private fun SharedQueueSetting(
             .heightIn(min = 75.dp)
             .padding(horizontal = 24.dp, vertical = 8.dp),
     )
+}
+
+/** Shown before anything has been played. */
+@Composable
+fun NothingPlayingScreen(onExplore: () -> Unit, modifier: Modifier = Modifier) {
+    Column(
+        verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+        modifier = modifier.fillMaxSize().background(ChartColors.OpenWater).padding(24.dp),
+    ) {
+        Text("Nothing playing", style = MaterialTheme.typography.displaySmall, color = ChartColors.Ink)
+        Text(
+            text = "Pick a song in Explore or in one of your playlists.",
+            style = MaterialTheme.typography.bodyLarge,
+            color = ChartColors.Ink,
+        )
+        PillButton("Explore songs", onExplore)
+    }
 }

@@ -1,6 +1,8 @@
 package com.jamvello.ui.profile
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -24,14 +26,25 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.jamvello.data.PrivacyLevel
 import com.jamvello.ui.components.ChartPage
+import com.jamvello.ui.components.PillButton
+import com.jamvello.ui.components.PillKind
 import com.jamvello.ui.components.TitleAndSubtitle
+import com.jamvello.ui.components.ToggleRow
 import com.jamvello.ui.theme.ChartColors
+import jamvello.shared.generated.resources.Res
+import jamvello.shared.generated.resources.ic_chevron
+import org.jetbrains.compose.resources.painterResource
 
 @Composable
 fun ProfileSettingsScreen(
     userName: String,
     defaultLevel: PrivacyLevel,
+    serverName: String,
+    playsTestSounds: Boolean,
+    onTestSounds: (Boolean) -> Unit,
     onSelectLevel: (PrivacyLevel) -> Unit,
+    onOpenServer: () -> Unit,
+    onLogOut: () -> Unit,
     onBack: () -> Unit,
 ) {
     ChartPage("Profile settings", userName, onBack) {
@@ -54,6 +67,26 @@ fun ProfileSettingsScreen(
                     PrivacyOption(level, isSelected = level == defaultLevel, onSelect = { onSelectLevel(level) })
                 }
             }
+            ToggleRow(
+                title = "Test sounds",
+                subtitle = "Play a melody when a song has no audio",
+                isOn = playsTestSounds,
+                onToggle = onTestSounds,
+                modifier = Modifier.padding(top = 12.dp).heightIn(min = 78.dp).padding(horizontal = 24.dp),
+            )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onOpenServer)
+                    .heightIn(min = 78.dp)
+                    .padding(horizontal = 24.dp),
+            ) {
+                TitleAndSubtitle("Server", serverName, Modifier.weight(1f))
+                Image(painterResource(Res.drawable.ic_chevron), null, Modifier.size(24.dp))
+            }
+            PillButton("Log out", onLogOut, Modifier.fillMaxWidth().padding(24.dp, 12.dp), PillKind.SECONDARY)
         }
     }
 }

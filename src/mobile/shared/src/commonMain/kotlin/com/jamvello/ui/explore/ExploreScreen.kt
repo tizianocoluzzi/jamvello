@@ -38,6 +38,7 @@ import com.jamvello.data.Song
 import com.jamvello.ui.components.ChartCanvas
 import com.jamvello.ui.components.ChartImage
 import com.jamvello.ui.components.EmptyMessage
+import com.jamvello.ui.components.LoadContent
 import com.jamvello.ui.components.SongIsland
 import com.jamvello.ui.components.SongRow
 import com.jamvello.ui.components.TitleAndSubtitle
@@ -76,6 +77,7 @@ fun ExploreScreen(
     state: ExploreUiState,
     onSearch: (String) -> Unit,
     onPlay: (Song) -> Unit,
+    onRetry: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier.fillMaxSize().background(ChartColors.OpenWater)) {
@@ -86,17 +88,20 @@ fun ExploreScreen(
                 .padding(start = 24.dp, top = extraTopInset() + 52.dp, end = 24.dp, bottom = 10.dp),
         ) {
             Text("Explore", style = MaterialTheme.typography.displaySmall, color = ChartColors.Ink)
-            SearchField(onSearch, Modifier.padding(top = 12.dp))
+            SearchField(state.searchHint, onSearch, Modifier.padding(top = 12.dp))
         }
-        if (state.query.isBlank()) DistrictChart(state.districts) else SearchResults(state, onPlay)
+        if (state.query.isBlank() && state.districts.isNotEmpty()) {
+            DistrictChart(state.districts)
+        } else {
+            LoadContent(state.songs, onRetry) { SearchResults(state, it, onPlay) }
+        }
     }
 }
 
 @Composable
-private fun SearchField(onSearch: (String) -> Unit, modifier: Modifier = Modifier) {
+private fun SearchField(placeholder: String, onSearch: (String) -> Unit, modifier: Modifier = Modifier) {
     val field = rememberTextFieldState()
     LaunchedEffect(field) { snapshotFlow { field.text.toString() }.collect { onSearch(it) } }
-    val placeholder = "Search songs, artists or places"
     BasicTextField(
         state = field,
         lineLimits = TextFieldLineLimits.SingleLine,
@@ -161,13 +166,16 @@ private fun DistrictRow(district: District, place: DistrictPlace) {
 }
 
 @Composable
-private fun SearchResults(state: ExploreUiState, onPlay: (Song) -> Unit) {
-    if (state.matchingSongs.isEmpty() && state.matchingDistricts.isEmpty()) {
-        EmptyMessage("Nothing found for “${state.query.trim()}”. Try a song, an artist or a place.")
+private fun SearchResults(state: ExploreUiState, songs: List<Song>, onPlay: (Song) -> Unit) {
+    if (songs.isEmpty() && state.matchingDistricts.isEmpty()) {
+        EmptyMessage(
+            if (state.query.isBlank()) "There are no songs here yet."
+            else "Nothing found for “${state.query.trim()}”. Try another name.",
+        )
         return
     }
     LazyColumn(Modifier.fillMaxSize()) {
-        items(state.matchingSongs, key = { it.id }) { SongRow(it, onClick = { onPlay(it) }) }
+        items(songs, key = { it.id }) { SongRow(it, onClick = { onPlay(it) }) }
         items(state.matchingDistricts, key = { it.name }) {
             TitleAndSubtitle(
                 title = it.name,

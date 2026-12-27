@@ -3,37 +3,53 @@ package com.jamvello.ui.friends
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.jamvello.data.Friend
+import com.jamvello.data.FriendList
+import com.jamvello.data.FriendRequest
+import com.jamvello.data.Load
 import com.jamvello.data.MusicRepository
 import com.jamvello.data.PlayerRepository
 import com.jamvello.data.Song
-import kotlinx.coroutines.flow.SharingStarted
+import com.jamvello.data.valueOrNull
+import com.jamvello.ui.Messages
+import com.jamvello.ui.launchReporting
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 
-data class FriendsUiState(val inEarshot: List<Friend>, val others: List<Friend>) {
-    val total: Int get() = inEarshot.size + others.size
+class FriendsViewModel(private val music: MusicRepository, private val messages: Messages) : ViewModel() {
+    val friends: StateFlow<Load<FriendList>> = music.friends
+    val hasLocationFeatures = music.hasLocationFeatures
+
+    fun refresh() {
+        viewModelScope.launch { music.refreshFriends() }
+    }
+
+    fun answer(request: FriendRequest, accept: Boolean) {
+        launchReporting(messages) { music.answerRequest(request, accept) }
+    }
 }
 
 class FriendProfileViewModel(
-    friendId: String,
-    music: MusicRepository,
+    private val friendId: String,
+    private val music: MusicRepository,
     private val player: PlayerRepository,
+    private val messages: Messages,
 ) : ViewModel() {
-    /** Null while loading. */
-    val friend: StateFlow<Friend?> = music.friends
-        .map { friends -> friends.find { it.id == friendId } }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    val friends: StateFlow<Load<FriendList>> = music.friends
+    val hasLocationFeatures = music.hasLocationFeatures
+
+    fun find(list: FriendList): Friend? = list.friends.find { it.id == friendId }
+
+    fun refresh() {
+        viewModelScope.launch { music.refreshFriends() }
+    }
 
     fun listenAlong(song: Song) = player.play(listOf(song))
-}
 
-class FriendsViewModel(music: MusicRepository) : ViewModel() {
-    /** Null while loading. Friends in earshot come first, nearest at the top. */
-    val uiState: StateFlow<FriendsUiState?> = music.friends
-        .map { friends ->
-            val (near, far) = friends.partition { it.distanceMeters != null }
-            FriendsUiState(near.sortedBy { it.distanceMeters }, far)
+    fun remove(onRemoved: () -> Unit) {
+        val friend = friends.value.valueOrNull?.let(::find) ?: return
+        launchReporting(messages) {
+            music.removeFriend(friend)
+            onRemoved()
         }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    }
 }

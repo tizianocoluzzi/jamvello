@@ -11,17 +11,26 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.jamvello.data.Friend
+import com.jamvello.data.Load
 import com.jamvello.data.Playlist
 import com.jamvello.data.Song
+import com.jamvello.data.valueOrNull
 import com.jamvello.ui.components.ChartPage
+import com.jamvello.ui.components.ConfirmDialog
 import com.jamvello.ui.components.EmptyMessage
+import com.jamvello.ui.components.LoadContent
 import com.jamvello.ui.components.PillButton
+import com.jamvello.ui.components.PillKind
 import com.jamvello.ui.components.SongIsland
 import com.jamvello.ui.components.TitleAndSubtitle
 import com.jamvello.ui.playlist.PlaylistRow
@@ -29,30 +38,77 @@ import com.jamvello.ui.theme.ChartColors
 
 @Composable
 fun FriendProfileScreen(
-    friend: Friend?,
+    load: Load<Friend?>,
+    hasLocationFeatures: Boolean,
+    onRetry: () -> Unit,
     onListenAlong: (Song) -> Unit,
     onOpenPlaylist: (Playlist) -> Unit,
+    onRemove: () -> Unit,
     onBack: () -> Unit,
 ) {
-    val whereabouts = friend?.let { it.distanceMeters?.let { m -> "In earshot, $m m away" } ?: "Out of earshot" }
-    ChartPage(friend?.name.orEmpty(), whereabouts.orEmpty(), onBack) {
-        if (friend == null) return@ChartPage
-        if (friend.hidesMusic) {
-            EmptyMessage("${friend.name} keeps their music private.")
-            return@ChartPage
-        }
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(vertical = 20.dp)) {
-            SectionTitle("Playing now")
-            if (friend.song != null) {
-                NowPlaying(friend.song, onListenAlong)
+    val shown = load.valueOrNull
+    val whereabouts = when {
+        shown == null || !hasLocationFeatures -> ""
+        shown.distanceMeters != null -> "In earshot, ${shown.distanceMeters} m away"
+        else -> "Out of earshot"
+    }
+    ChartPage(shown?.name.orEmpty(), whereabouts, onBack) {
+        LoadContent(load, onRetry) { friend ->
+            if (friend == null) {
+                EmptyMessage("This person is no longer in your friends.")
             } else {
-                SectionMessage("${friend.name} is not playing anything.")
+                FriendContent(friend, onListenAlong, onOpenPlaylist, onRemove)
             }
-            SectionTitle("Shared playlists", Modifier.padding(top = 20.dp))
-            friend.sharedPlaylists.forEach { PlaylistRow(it, onClick = { onOpenPlaylist(it) }) }
-            if (friend.sharedPlaylists.isEmpty()) SectionMessage("${friend.name} has not shared any playlists.")
         }
     }
+}
+
+@Composable
+private fun FriendContent(
+    friend: Friend,
+    onListenAlong: (Song) -> Unit,
+    onOpenPlaylist: (Playlist) -> Unit,
+    onRemove: () -> Unit,
+) {
+    var isConfirming by rememberSaveable { mutableStateOf(false) }
+    Column(Modifier.verticalScroll(rememberScrollState()).padding(vertical = 20.dp)) {
+        if (friend.hidesMusic) {
+            SectionMessage("${friend.name} keeps their music private.")
+        } else {
+            Music(friend, onListenAlong, onOpenPlaylist)
+        }
+        PillButton(
+            text = "Remove friend",
+            onClick = { isConfirming = true },
+            modifier = Modifier.fillMaxWidth().padding(24.dp),
+            kind = PillKind.SECONDARY,
+        )
+    }
+    if (isConfirming) {
+        ConfirmDialog(
+            text = "Remove ${friend.name} from your friends?",
+            confirm = "Remove",
+            onConfirm = {
+                isConfirming = false
+                onRemove()
+            },
+            onDismiss = { isConfirming = false },
+        )
+    }
+}
+
+@Composable
+private fun Music(friend: Friend, onListenAlong: (Song) -> Unit, onOpenPlaylist: (Playlist) -> Unit) {
+    SectionTitle("Playing now")
+    if (friend.song != null) {
+        NowPlaying(friend.song, onListenAlong)
+    } else {
+        SectionMessage("${friend.name} is not sharing any music right now.")
+    }
+    val playlists = friend.sharedPlaylists ?: return
+    SectionTitle("Shared playlists", Modifier.padding(top = 20.dp))
+    playlists.forEach { PlaylistRow(it, onClick = { onOpenPlaylist(it) }) }
+    if (playlists.isEmpty()) SectionMessage("${friend.name} has not shared any playlists.")
 }
 
 @Composable

@@ -1,11 +1,13 @@
 package com.jamvello.data
 
+import com.jamvello.data.remote.ApiException
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.update
 
-/** Sample content from the mockup, used until the backend exists. */
+/** Sample content from the mockup, used when no server is set. */
 object SampleData {
     val mareaBassa = Song("marea-bassa", "Marea bassa", "Nilo Farina", 226)
     val tetti = Song("tetti", "Tetti", "Ada Conti", 198)
@@ -42,6 +44,17 @@ object SampleData {
         Playlist("walking", "Walking to Sapienza", emptyList()),
     )
 
+    val player = PlayerState(
+        queue = listOf(
+            QueuedSong(mareaBassa),
+            QueuedSong(tetti, addedBy = "Teo"),
+            QueuedSong(salt, addedBy = "Sara"),
+            QueuedSong(glasshouse),
+        ),
+        positionSeconds = 94,
+        listeners = listOf("Sara", "Teo"),
+    )
+
     val friends = listOf(
         Friend(
             "amina", "Amina", glasshouse, 29,
@@ -72,92 +85,110 @@ object SampleData {
     )
 }
 
+/** Accepts any filled-in form. Nothing is sent or stored. */
+class FakeAuthRepository : AuthRepository {
+    override suspend fun logIn(email: String, password: String) = true
+    override suspend fun createProfile(username: String, displayName: String) = Unit
+    override suspend fun logOut() = Unit
+}
+
 class FakeMusicRepository : MusicRepository {
     override val userName = "Elena Ricci"
     override val districtName = "San Lorenzo"
+    override val hasLocationFeatures = true
     override val neighbours = flowOf(SampleData.neighbours)
     override val districts = flowOf(SampleData.districts)
-    override val playlists = flowOf(SampleData.playlists)
-    override val friends = flowOf(SampleData.friends)
-    override val songs = SampleData.songs
+
+    private val _playlists = MutableStateFlow(Load.Ready(SampleData.playlists))
+    override val playlists: StateFlow<Load<List<Playlist>>> = _playlists.asStateFlow()
+    private val _friends = MutableStateFlow(
+        Load.Ready(FriendList(SampleData.friends, listOf(FriendRequest("request-leo", "Leo", "leo")))),
+    )
+    override val friends: StateFlow<Load<FriendList>> = _friends.asStateFlow()
+    private val _savedSongIds = MutableStateFlow(emptySet<String>())
+    override val savedSongIds = _savedSongIds.asStateFlow()
+    private var createdPlaylists = 0
+
+    override suspend fun refreshPlaylists() = Unit
+    override suspend fun refreshFriends() = Unit
+
+    override suspend fun searchSongs(query: String) = SampleData.songs.filter {
+        it.title.contains(query, ignoreCase = true) || it.artist.contains(query, ignoreCase = true)
+    }
+
+    override suspend fun playlist(id: String): Playlist {
+        val shared = _friends.value.value.friends.flatMap { it.sharedPlaylists.orEmpty() }
+        return _playlists.value.value.find { it.id == id }
+            ?: shared.find { it.id == id }?.copy(isMine = false)
+            ?: throw ApiException("NOT_FOUND", message = "Playlist not found")
+    }
+
+    override suspend fun createPlaylist(name: String) =
+        changePlaylists { listOf(Playlist("new-${createdPlaylists++}", name, emptyList())) + it }
+
+    override suspend fun deletePlaylist(id: String) = changePlaylists { all -> all.filter { it.id != id } }
+
+    override suspend fun addSong(playlistId: String, song: Song) = changeSongs(playlistId) { it + song }
+
+    override suspend fun removeSong(playlist: Playlist, index: Int) =
+        changeSongs(playlist.id) { songs -> songs.filterIndexed { i, _ -> i != index } }
+
+    override suspend fun setSaved(song: Song, isSaved: Boolean) =
+        _savedSongIds.update { if (isSaved) it + song.id else it - song.id }
+
+    override suspend fun answerRequest(request: FriendRequest, accept: Boolean) = changeFriends { list ->
+        val accepted = if (accept) listOf(Friend(request.friendshipId, request.name)) else emptyList()
+        FriendList(list.friends + accepted, list.requests - request)
+    }
+
+    override suspend fun removeFriend(friend: Friend) = changeFriends { it.copy(friends = it.friends - friend) }
+
+    private fun changePlaylists(change: (List<Playlist>) -> List<Playlist>) =
+        _playlists.update { Load.Ready(change(it.value)) }
+
+    private fun changeSongs(playlistId: String, change: (List<Song>) -> List<Song>) = changePlaylists { all ->
+        all.map {
+            if (it.id != playlistId) return@map it
+            val songs = change(it.songs)
+            it.copy(songs = songs, songCount = songs.size)
+        }
+    }
+
+    private fun changeFriends(change: (FriendList) -> FriendList) = _friends.update { Load.Ready(change(it.value)) }
 }
 
 /** Holds the player's state only: no audio is played, so the position does not advance. */
-class FakePlayerRepository : PlayerRepository {
-    private val _state = MutableStateFlow(
-        PlayerState(
-            queue = listOf(
-                QueuedSong(SampleData.mareaBassa),
-                QueuedSong(SampleData.tetti, addedBy = "Teo"),
-                QueuedSong(SampleData.salt, addedBy = "Sara"),
-                QueuedSong(SampleData.glasshouse),
-            ),
-            positionSeconds = 94,
-            listeners = listOf("Sara", "Teo"),
-        ),
-    )
+class SilentPlayerRepository(initialState: PlayerState = PlayerState()) : PlayerRepository {
+    private val _state = MutableStateFlow(initialState)
     override val state = _state.asStateFlow()
 
-    override fun play(songs: List<Song>, startIndex: Int) {
-        val isAlreadyCurrent = songs.getOrNull(startIndex) == state.value.current && songs.size == 1
-        if (isAlreadyCurrent) {
-            _state.update { it.copy(isPlaying = true) }
-        } else if (startIndex in songs.indices) {
-            _state.update {
-                it.copy(queue = songs.map(::QueuedSong), index = startIndex, positionSeconds = 0, isPlaying = true)
-            }
-        }
-    }
-
-    override fun playFromQueue(index: Int) = _state.update {
-        if (index in it.queue.indices && index != it.index) {
-            it.copy(index = index, positionSeconds = 0, isPlaying = true)
-        } else {
-            it
-        }
-    }
-
+    override fun play(songs: List<Song>, startIndex: Int) = _state.update { it.playing(songs, startIndex) }
+    override fun playFromQueue(index: Int) = _state.update { it.jumpedTo(index) }
     override fun togglePlaying() = _state.update { it.copy(isPlaying = !it.isPlaying) }
-
     override fun next() = playFromQueue(state.value.index + 1)
-
-    /** Restarts the song, or goes to the previous one when already at the start. */
-    override fun previous() {
-        if (state.value.positionSeconds > 0) {
-            _state.update { it.copy(positionSeconds = 0) }
-        } else {
-            playFromQueue(state.value.index - 1)
-        }
-    }
+    override fun previous() =
+        if (state.value.shouldRestartOnPrevious) seekTo(0) else playFromQueue(state.value.index - 1)
 
     override fun seekTo(positionSeconds: Int) = _state.update {
         it.copy(positionSeconds = positionSeconds.coerceIn(0, it.current.durationSeconds))
     }
 
-    override fun toggleSaved() = _state.update {
-        val id = it.current.id
-        it.copy(savedSongIds = if (id in it.savedSongIds) it.savedSongIds - id else it.savedSongIds + id)
-    }
-
-    override fun setNeighboursCanAdd(allowed: Boolean) = _state.update { it.copy(neighboursCanAdd = allowed) }
+    override fun close() = Unit
 }
 
 class FakePrivacyRepository : PrivacyRepository {
     private val _settings = MutableStateFlow(PrivacySettings())
     override val settings = _settings.asStateFlow()
 
-    override fun setDefaultLevel(level: PrivacyLevel) =
+    override suspend fun setDefaultLevel(level: PrivacyLevel) =
         _settings.update { it.copy(defaultLevel = level, currentLevel = level) }
 
-    /** Starting to share uses the default level, or friends only when the default is private. */
-    override fun setSharing(isSharing: Boolean) = _settings.update {
-        val level = when {
-            !isSharing -> PrivacyLevel.PRIVATE
-            it.defaultLevel == PrivacyLevel.PRIVATE -> PrivacyLevel.FRIENDS
-            else -> it.defaultLevel
-        }
-        it.copy(currentLevel = level)
+    override suspend fun setSharing(isSharing: Boolean) = _settings.update {
+        it.copy(currentLevel = it.levelWhen(isSharing))
     }
+
+    override suspend fun setNeighboursCanAdd(allowed: Boolean) =
+        _settings.update { it.copy(neighboursCanAdd = allowed) }
 
     override fun setHidesNearHome(hides: Boolean) = _settings.update { it.copy(hidesNearHome = hides) }
 }
