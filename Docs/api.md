@@ -60,6 +60,15 @@ Decide by `code`, not by `message`. Log `request_id`; it matches the `X-Request-
 
 The Edge adds `LOCATION_REQUIRED` (409), `VERSION_CONFLICT` and `EPOCH_CONFLICT`.
 
+**In the app on 27 December 2026.** The last column above is the target. Today:
+
+- `PROFILE_REQUIRED` at login opens profile creation.
+- `GET`, `PUT` and `DELETE` are repeated up to twice after a network error or one of the four temporary 503 codes.
+- These codes have their own text: `UNAUTHENTICATED`, `NOT_FOUND`, `PLAYLIST_FULL`, `VALIDATION_ERROR`, `CONFLICT`, and `TRACK_UNAVAILABLE`, `MEDIA_NOT_CONFIGURED` and `MEDIA_SIGNING_NOT_CONFIGURED`, which share one. For any other code the app shows the server's `message`.
+- Not built: refreshing the token after a 401, and logging `request_id`.
+
+How an error reaches the screen is in the [mobile plan](mobile_plan.md#errors).
+
 ## 3. Sign-in and profile
 
 Firebase signs the user in; there is no password endpoint. Then:

@@ -2,7 +2,11 @@
 
 How the app moves from sample data to the API described in [api.md](api.md), and how to test it with a local simulation while the Edge, Firebase and audio storage are missing.
 
-Status, 25 December 2026: plan only. No code has been written.
+Status, 27 December 2026: partly built. Sections 1 to 8 are the plan of 25 December 2026, so section 2 describes the app before this work.
+
+- **In the code:** `CloudApi` and its DTOs, choosing a server in the app, development sign-in and profile creation, playlists, song search, the friends list, answering friend requests (sending one is not in the app), privacy settings, the Media3 player and listening updates. Errors reach the screen as [typed failures](mobile_plan.md#errors).
+- **Not in the code:** the simulator, Firebase sign-in and token refresh, presence and nearby people, Jams and their WebSocket, Edge calls (`CloudApi` has the two routing calls, but nothing uses them), and offline storage with Room.
+- **Different from the plan:** `MusicRepository` was not split, and the app switches between sample data and one server address instead of the four modes in section 5.
 
 ## 1. Scope
 

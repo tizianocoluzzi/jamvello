@@ -1,6 +1,6 @@
 # Mobile development plan
 
-Status (23 December 2026): steps 1 to 7 are done. Step 8 still needs a physical phone.
+Status (23 December 2026): steps 1 to 7 are done. Step 8 still needs a physical phone. Text resources, typed errors and the dark theme were added on 27 December 2026 (section 4).
 
 This plan covers the interface and the sensors. Next: [API reference](api.md) and [API integration plan](api_integration_plan.md) (25 December 2026).
 
@@ -10,7 +10,7 @@ Design: [Jamvello mobile mockup](https://www.figma.com/design/G9i1GDqQX1w4I3tnsL
 
 **In:** the Android views (Jetpack Compose, MVVM) and GPS + MEMS sampling, with tests for sampling rates and for the interface being displayed.
 
-**Out:** backend and REST calls, real authentication, audio playback, local database, uploading positions, background collection, iOS sensors. Screens run on fake in-memory data. All of these except background collection and iOS sensors are now planned in the [API integration plan](api_integration_plan.md).
+**Out:** backend and REST calls, real authentication, audio playback, local database, uploading positions, background collection, iOS sensors. Screens run on sample data, or on a server chosen in the app. All of these except background collection and iOS sensors are covered by the [API integration plan](api_integration_plan.md), which says what is built.
 
 ## 2. Starting point
 
@@ -39,7 +39,7 @@ After login, Login is removed from the back stack: Back from home leaves the app
 
 | Screen | Source | Content |
 |---|---|---|
-| Login | New | Form and button. Any non-empty input is accepted; nothing is sent or stored |
+| Login | New | Form and button. With sample data, any non-empty input is accepted. With a server, the part of the email before @ selects a development account; the password is never sent. |
 | Nearby (home) | Figma | Map of nearby users. The sheet shows the most recently played song around the user, or the neighbour they tap |
 | Explore | Figma | Districts by distance, and search |
 | Listening | Figma | Player with seeking (tap or drag the loudness graph), listeners, queue and the shared queue setting |
@@ -53,7 +53,7 @@ New screens reuse the mockup's colours, typography and components. Lists have an
 
 **Privacy levels (proposal):** *Everyone nearby*, *Friends only*, *Private*. The initial value is *Everyone nearby*, because the mockup shows the user as visible to neighbours and friends. Changing the default applies at once. The choice is lost when the app process ends, until storage is added. The API has several settings instead of one level; see the [proposed mapping](api.md#11-what-the-app-shows-that-the-api-does-not-provide).
 
-**Limits of the sample data:** the map's coastline is one drawing made for the six sample neighbours, so real people will need it to be generated. The API gives distance ranges without a direction, so metres and true positions will not be available. No audio plays, so the player's position only changes when the user moves it.
+**Limits of the sample data:** the map's coastline is one drawing made for the six sample neighbours, so real people will need it to be generated. The API gives distance ranges without a direction, so metres and true positions will not be available. Sample songs have no audio, so the player uses a generated test melody unless Test sounds is turned off.
 
 ## 4. Architecture
 
@@ -62,7 +62,7 @@ Composable screen <── StateFlow<UiState> ── ViewModel <── Repository
         └────────────── user actions ──────────^
 ```
 
-- Each screen is split into a route (gets the ViewModel) and a stateless composable (takes state and callbacks). Tests and previews use the stateless one.
+- Each screen is split into a route (gets the ViewModel) and a stateless composable (takes state and callbacks). Previews are meant to use the stateless one, but none exist yet. The interface tests open the whole app.
 - Dependencies are passed by constructor from one small container; no DI framework for this size.
 - New dependencies: Navigation Compose (multiplatform), Play Services Location, coroutines-test, Compose UI test.
 
@@ -73,6 +73,52 @@ com/jamvello/
   data/     models, repository interfaces, fakes
   sensors/  filter, motion detector, rate policy, interfaces
 ```
+
+### Text and translations
+
+All text the user sees, including descriptions for screen readers, is in `shared/src/commonMain/composeResources/values/strings.xml`. Screens read it by key with `stringResource`, or with `pluralStringResource` when the wording depends on a number. Keys start with the screen's name, such as `explore_empty`; shared texts start with `common_`, `tab_` or `failure_`.
+
+- **English only for now.** A translation would be a second `strings.xml` in a folder such as `values-it`; the phone's language would then select it, with no code change.
+- Names of songs, people and places are data, so they are not in this file. The same is true of the "Saved songs" playlist: the app finds it on the server by that exact name, so it must not be translated.
+- The interface tests look for the English text, so they need a phone or emulator that shows the app in English.
+
+### Errors
+
+Repositories and ViewModels say *what* went wrong; only the interface chooses the words.
+
+```
+server error code ─> ApiException ─> Failure(reason) ─┬─> Load.Failed ─> message and "Try again" on the page
+                                                      ├─> Message ─────> short message at the bottom (snackbar)
+                                                      └─> LoginError, ServerError ─> message in the form
+```
+
+- `Failure` (`data/Failure.kt`) holds a reason from a fixed list, such as `NETWORK` or `PLAYLIST_FULL`. `ui/FailureText.kt` turns the reason into text.
+- If the app has no words for a server error, the reason is `OTHER` and the server's own message is shown. That message is not translated.
+- If a refresh fails, the page keeps the old content and says so.
+- `LoginError` and `ServerError` also cover mistakes found before calling the server, such as a missing email or an invalid address.
+- Playback errors follow the same path: the player reports a `Failure`, shown at the bottom of the screen.
+
+The server codes are listed in the [API reference](api.md#errors).
+
+### Light and dark theme
+
+The app follows the phone's light or dark setting; it has no switch of its own. Light is the mockup's sea chart by day. Dark is the same chart as a dark ocean, and is not in the mockup.
+
+Screens ask for a colour by its role, through `ChartColors`. The values of both themes are in `ui/theme/ChartColors.kt`:
+
+| Role | Used for | Light | Dark |
+|---|---|---|---|
+| `OpenWater` | Page background | `#EEF6F8` | `#071826` |
+| `Swell`, `Shoal` | Shallower water; `Swell` also for secondary buttons | `#D3E8EF`, `#A3CFE0` | `#143A52`, `#1A4F6B` |
+| `Foreshore`, `Land` | Coast and islands | `#A8CFAE`, `#F6DE93` | `#285F5B`, `#565843` |
+| `Paper` | Sheets, dialogs, navigation bar | `#FFFFFF` | `#0E2738` |
+| `Ink`, `Slate` | Main and secondary text and icons | `#15263F`, `#4A5D75` | `#E6F1F5`, `#A9BFCD` |
+| `Signal` | The magenta accent: main buttons, selected items | `#BF1363` | `#FF3D94` |
+| `OnSignal` | Text and icons on `Signal` | `#FFFFFF` | `#071826` |
+| `SignalTextOnMap` | Small accent text on the map. Dark uses `Ink`, because `Signal` is hard to read there | `#BF1363` | `#E6F1F5` |
+
+- Drawings with several colours, or in the accent colour, have a second version in `composeResources/drawable-dark`, which repeats the dark values. Change both together. Drawings of one colour are tinted by the code. The PNG islands are the same in both themes.
+- `androidApp/src/main/res/values` and `values-night` set the window colour shown before the first frame. `MainActivity` chooses light or dark icons for the system bars.
 
 ## 5. Sensor sampling
 
@@ -110,11 +156,27 @@ Accelerometer ─> 10 Hz limiter ─> low-pass ─> motion detector ─> moving?
 
 **Sampling, on device:** measured MEMS rate 10 Hz ± 10% over 10 s. GPS: 1 Hz and 0.2 Hz ± 20%, measured over 30 s and 60 s with the motion state forced. The emulator needs a simulated route; the final check is on a physical phone outdoors.
 
-Run them with `./gradlew :shared:connectedAndroidDeviceTest`, with the screen unlocked. On the emulator, play a route while they run, sending positions several times per second: sparse positions lower the measured GPS rate. The tests open an activity because Android withholds location from apps that are not visible.
+Run them with `./gradlew :shared:connectedAndroidDeviceTest`, with the screen unlocked. On the emulator, play a route while they run, sending positions several times per second: sparse positions lower the measured GPS rate. The tests open an activity because Android withholds location from apps that are not visible. All device tests on the emulator need plenty of free memory and should not run next to a build.
 
 Emulator results, 23 December 2026: MEMS 10.0 Hz, GPS 0.96 Hz moving and 0.197 Hz still. The emulator's accelerometer runs at 15 Hz, so its samples are 66 or 133 ms apart, averaging 100 ms. Not yet measured on a phone.
 
+**Logic, host tests** (no device), added on 27 December 2026:
+
+| Test | Checks |
+|---|---|
+| `ApiExceptionTest` | Each server code gives the right reason; the server's message is kept only for unknown codes |
+| `RefreshableTest` | A failed refresh keeps the old content; trying again after a first failure shows loading |
+| `MessagesTest` | A failed action is reported; messages wait for the screen and keep their order |
+| `LoginViewModelTest`, `ExploreViewModelTest`, `ServerViewModelTest` | Input checks, busy and error states, search after a pause in typing, trying again. Connecting to a server is not covered |
+
+Run all host tests with `./gradlew :shared:testAndroidHostTest`. Result on 27 December 2026: 63 passed. The 6 tests in `RealServerTest` were skipped, because they need a running server, given in `JAMVELLO_SERVER`. The other ViewModels have no direct tests.
+
 **Interface, on the emulator:** for every screen, its key elements are displayed with fake data. Also: login opens Nearby, every destination is reachable, Back works, a selected privacy level appears selected. Visual match with Figma is checked by comparing screenshots by eye.
+
+Emulator results, 27 December 2026:
+
+- **Light theme:** the 18 interface tests and 3 playback tests passed after the text change, before the theme change. Nine screens then looked identical, pixel by pixel, before and after the theme change.
+- **Dark theme:** the interface tests are **not completed**. The only run passed 6 of 18, then the emulator's graphics driver crashed because the computer ran out of memory, so the run is invalid. Checked by hand and with screenshots: nine screens, changing the system theme in both directions while the app is open, the snackbar, a dialog and a switch turned off.
 
 ## 7. Steps
 
