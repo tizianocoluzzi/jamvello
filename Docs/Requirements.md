@@ -3,9 +3,13 @@ This files has the purpose of defining requirements for the application
 
 ## Performance
 - latency for retrieving metadata <= 0.5s ??
-- latency for retrieving sons     <= 1.0s 
+- latency for retrieving songs     <= 1.0s 
 - energy consuption for mobile app <= ??
+    - measurable via energy profiler in android studio
+- memory requirements <= ??
+    - energy profiler in android studio (test crashed too low RAM)
 - time to process nearby users in edge <= ??
+- time to switch edge or switch to cloud <= ??
 
 
 ## Features 
