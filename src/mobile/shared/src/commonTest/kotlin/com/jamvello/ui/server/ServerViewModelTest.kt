@@ -12,7 +12,7 @@ class ServerViewModelTest {
 
     @Test
     fun onlyAnAddressIsAccepted() {
-        val viewModel = ServerViewModel(AppContainer())
+        val viewModel = ServerViewModel(AppContainer(hasDeveloperOptions = true))
         assertEquals(address, viewModel.parse("192.168.1.20"))
         assertEquals(ServerUiState(current = null), viewModel.uiState.value)
 
@@ -22,7 +22,7 @@ class ServerViewModelTest {
 
     @Test
     fun refusingTheLocalNetworkKeepsTheCurrentServer() {
-        val container = AppContainer().apply { useServer(address) }
+        val container = AppContainer(hasDeveloperOptions = true).apply { useServer(address) }
         val viewModel = ServerViewModel(container)
         viewModel.onLocalNetworkRefused()
         assertEquals(ServerUiState(address, error = ServerError.LocalNetworkRefused), viewModel.uiState.value)

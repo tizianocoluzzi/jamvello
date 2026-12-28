@@ -6,9 +6,10 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 
-/** The colours of one theme. Drawables with several colours repeat them in `drawable` and `drawable-dark`. */
+/** The colours of one theme. Drawables with several colours repeat them, see [ChartDrawables]. */
 @Immutable
 internal class ChartPalette(
+    val isDark: Boolean,
     val openWater: Color,
     val swell: Color,
     val shoal: Color,
@@ -24,6 +25,7 @@ internal class ChartPalette(
 
 /** The "Sounding chart" palette from the mockup: a sea chart by day. */
 internal val LightPalette = ChartPalette(
+    isDark = false,
     openWater = Color(0xFFEEF6F8),
     swell = Color(0xFFD3E8EF),
     shoal = Color(0xFFA3CFE0),
@@ -39,6 +41,7 @@ internal val LightPalette = ChartPalette(
 
 /** The same chart as a dark ocean. */
 internal val DarkPalette = ChartPalette(
+    isDark = true,
     openWater = Color(0xFF071826),
     swell = Color(0xFF143A52),
     shoal = Color(0xFF1A4F6B),

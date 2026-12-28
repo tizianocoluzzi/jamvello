@@ -26,8 +26,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.jamvello.ui.theme.ChartColors
+import com.jamvello.ui.theme.ChartDrawables
 import jamvello.shared.generated.resources.Res
-import jamvello.shared.generated.resources.chart_you
 import jamvello.shared.generated.resources.common_back
 import jamvello.shared.generated.resources.ic_chevron
 import org.jetbrains.compose.resources.painterResource
@@ -59,7 +59,7 @@ fun ChartPage(
 }
 
 @Composable
-private fun BoxScope.HeaderChart() = ChartImage(Res.drawable.chart_you, 412.dp, 540.dp, Modifier.offset(y = extraTopInset()))
+private fun BoxScope.HeaderChart() = ChartImage(ChartDrawables.ChartYou, 412.dp, 540.dp, Modifier.offset(y = extraTopInset()))
 
 @Composable
 fun BackButton(onBack: () -> Unit, modifier: Modifier = Modifier) {

@@ -10,6 +10,7 @@ import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class TestSoundTest {
@@ -80,5 +81,23 @@ class TestSoundTest {
         assertTrue(TestSoundSetting(store).isOn.value)
         TestSoundSetting(store).set(false)
         assertFalse(TestSoundSetting(store).isOn.value)
+    }
+
+    @Test
+    fun whenUnavailableTheSettingStaysOffAndKeepsTheStoredValue() {
+        val store = InMemoryStore()
+        val unavailable = TestSoundSetting(store, isAvailable = false)
+        assertFalse(unavailable.isOn.value)
+        unavailable.set(true)
+        assertFalse(unavailable.isOn.value)
+        assertNull(store.get("test-sounds"))
+
+        TestSoundSetting(store).set(true)
+        val stored = store.get("test-sounds")
+        val restarted = TestSoundSetting(store, isAvailable = false)
+        assertFalse(restarted.isOn.value)
+        restarted.set(false)
+        assertEquals(stored, store.get("test-sounds"))
+        assertTrue(TestSoundSetting(store).isOn.value)
     }
 }

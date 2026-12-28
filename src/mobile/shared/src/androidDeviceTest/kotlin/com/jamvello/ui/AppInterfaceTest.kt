@@ -2,6 +2,9 @@ package com.jamvello.ui
 
 import android.Manifest
 import android.accessibilityservice.AccessibilityService
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
@@ -9,6 +12,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
@@ -46,9 +50,10 @@ class AppInterfaceTest {
     @get:Rule(order = 1)
     val compose = createComposeRule()
 
+    private var container by mutableStateOf(AppContainer(hasDeveloperOptions = true))
+
     @Before
     fun openApp() {
-        val container = AppContainer()
         compose.setContent { App(container) }
     }
 
@@ -251,9 +256,9 @@ class AppInterfaceTest {
     @Test
     fun profileSettingsChangeTheDefaultPrivacy() {
         openFromYou("Settings")
-        text("Default privacy").assertIsDisplayed()
+        text("Default privacy").performScrollTo().assertIsDisplayed()
         text("Everyone nearby").assertIsSelected()
-        text("Friends only").performClick()
+        text("Friends only").performScrollTo().performClick()
         text("Friends only").assertIsSelected()
 
         described("Back").performClick()
@@ -309,5 +314,31 @@ class AppInterfaceTest {
         described("Back").performClick()
         text("Log out").performScrollTo().performClick()
         waitFor("Hear the music around you")
+    }
+
+    @Test
+    fun theChosenThemeIsKept() {
+        openFromYou("Settings")
+        text("Appearance").performScrollTo().assertIsDisplayed()
+        text("System").performScrollTo().assertIsSelected()
+        text("Dark").performScrollTo().performClick()
+        text("Dark").assertIsSelected()
+        text("Light").assertIsNotSelected()
+
+        described("Back").performClick()
+        text("Settings").performScrollTo().performClick()
+        text("Dark").performScrollTo().assertIsSelected()
+    }
+
+    @Test
+    fun withoutDeveloperOptionsTheirControlsDoNotExist() {
+        // A new container has a new session, so the app starts again from the login page.
+        compose.runOnIdle { container = AppContainer() }
+        text("Log in").assertExists()
+        compose.onAllNodesWithText("Server", substring = true).assertCountEquals(0)
+
+        openFromYou("Settings")
+        text("Log out").performScrollTo().assertIsDisplayed()
+        for (label in listOf("Developer options", "Test sounds", "Server")) text(label).assertDoesNotExist()
     }
 }

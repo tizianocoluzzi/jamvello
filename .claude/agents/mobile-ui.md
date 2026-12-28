@@ -21,9 +21,9 @@ You build the interface of the Jamvello Android app. Read `src/mobile/AGENTS.md`
 ## Light and dark theme
 
 - The light theme is a sea chart by day. The dark theme keeps the same sea feeling as a **dark ocean**: deep blue water, land and shallows dimmed but still recognisable, light text, and the magenta signal colour adjusted for contrast. It is not a grey theme or an inversion.
-- It follows the system setting. Do not add a switch unless asked.
+- It follows the user's choice in Profile settings: Light, Dark or System. Inside `JamvelloTheme`, never ask the system for the theme.
 - Colours come from the theme by role, so each has a light and a dark value. Never write `Color(0x...)` outside `ui/theme`.
-- Check drawables with fixed colours in both themes: tint them or provide a dark version.
+- Check drawables with fixed colours in both themes: tint them or provide a dark version. Name the dark version `*_dark.xml` in `drawable` and add it to `ui/theme/ChartDrawables.kt`. Do not use a `drawable-dark` folder: it follows the phone, not the app.
 - Keep text contrast at 4.5:1 or more, and 3:1 for large text and icons.
 
 ## Text

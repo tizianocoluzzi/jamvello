@@ -45,9 +45,9 @@ import com.jamvello.ui.components.TitleAndSubtitle
 import com.jamvello.ui.components.extraTopInset
 import com.jamvello.ui.components.place
 import com.jamvello.ui.theme.ChartColors
+import com.jamvello.ui.theme.ChartDrawables
 import com.jamvello.ui.theme.distance
 import jamvello.shared.generated.resources.Res
-import jamvello.shared.generated.resources.chart_explore
 import jamvello.shared.generated.resources.explore_district_description
 import jamvello.shared.generated.resources.explore_empty
 import jamvello.shared.generated.resources.explore_nothing_found
@@ -157,7 +157,7 @@ private fun DistrictChart(districts: List<District>) {
     Column(Modifier.fillMaxSize().clipToBounds().verticalScroll(rememberScrollState())) {
         ChartCanvas {
             Box(Modifier.size(412.dp, 831.dp - HEADER_BOTTOM)) {
-                ChartImage(Res.drawable.chart_explore, 412.dp, 915.dp, Modifier.offset(y = -HEADER_BOTTOM))
+                ChartImage(ChartDrawables.ChartExplore, 412.dp, 915.dp, Modifier.offset(y = -HEADER_BOTTOM))
                 Box(Modifier.offset(y = -HEADER_BOTTOM)) {
                     districts.zip(districtPlaces).forEach { (district, place) -> DistrictRow(district, place) }
                 }

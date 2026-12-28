@@ -24,6 +24,7 @@ Screen (stateless composable) <── StateFlow ── ViewModel <── Reposit
 - An `AppSession` runs on sample data or on a server. A change to a repository interface needs both implementations.
 - `Load<T>` represents loading, failed and ready data. `Refreshable` keeps the last good value when a refresh fails.
 - Repositories throw `ApiException`. ViewModels catch it, usually through `launchReporting`.
+- The theme is the user's choice (`AppContainer.theme`), not the phone's. Testing tools must depend on `AppContainer.hasDeveloperOptions`, which is false in release builds.
 
 ## Agents and ownership
 
@@ -69,4 +70,4 @@ Both must pass before a code change is called done. Beyond that, **test only wha
 
 Remove an entry when it is fixed. Do not fix one as a side effect of another task, except in the lines you are already changing.
 
-- Only `LoginViewModel`, `ExploreViewModel` and `ServerViewModel` have direct tests, and there are no `@Preview` functions.
+- Only `LoginViewModel`, `ExploreViewModel` and `ServerViewModel` have direct tests, and only `ProfileSettingsScreen` has `@Preview` functions.

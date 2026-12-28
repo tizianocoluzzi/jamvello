@@ -41,8 +41,8 @@ import com.jamvello.ui.components.place
 import com.jamvello.ui.friends.summary
 import com.jamvello.ui.playlist.summary
 import com.jamvello.ui.theme.ChartColors
+import com.jamvello.ui.theme.ChartDrawables
 import jamvello.shared.generated.resources.Res
-import jamvello.shared.generated.resources.chart_you
 import jamvello.shared.generated.resources.common_loading
 import jamvello.shared.generated.resources.friends_title
 import jamvello.shared.generated.resources.ic_chevron
@@ -81,7 +81,7 @@ fun YouScreen(
         Column(Modifier.verticalScroll(rememberScrollState())) {
             ChartCanvas {
                 Box(Modifier.size(412.dp, 490.dp + extraTopInset())) {
-                    ChartImage(Res.drawable.chart_you, 412.dp, 540.dp, Modifier.offset(y = extraTopInset()))
+                    ChartImage(ChartDrawables.ChartYou, 412.dp, 540.dp, Modifier.offset(y = extraTopInset()))
                     Box(Modifier.offset(y = extraTopInset())) {
                         if (state.hasLocationFeatures) {
                             Place("Sapienza", "Salt", Res.drawable.you_salt, 215.5, 145.29, 99.95, 86.04, 268.0, 244.0)

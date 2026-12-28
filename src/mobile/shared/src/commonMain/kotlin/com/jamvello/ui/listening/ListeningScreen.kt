@@ -70,18 +70,15 @@ import com.jamvello.ui.components.asDuration
 import com.jamvello.ui.components.extraTopInset
 import com.jamvello.ui.components.place
 import com.jamvello.ui.theme.ChartColors
+import com.jamvello.ui.theme.ChartDrawables
 import jamvello.shared.generated.resources.Res
-import jamvello.shared.generated.resources.chart_listening
 import jamvello.shared.generated.resources.ic_close
 import jamvello.shared.generated.resources.ic_heart
-import jamvello.shared.generated.resources.ic_heart_filled
 import jamvello.shared.generated.resources.ic_next
 import jamvello.shared.generated.resources.ic_pause
 import jamvello.shared.generated.resources.ic_play
 import jamvello.shared.generated.resources.ic_previous
 import jamvello.shared.generated.resources.ic_queue
-import jamvello.shared.generated.resources.listener_sara
-import jamvello.shared.generated.resources.listener_teo
 import jamvello.shared.generated.resources.listening_artist_test_sound
 import jamvello.shared.generated.resources.listening_close
 import jamvello.shared.generated.resources.listening_cover
@@ -136,7 +133,7 @@ fun ListeningScreen(
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
             ChartCanvas {
                 Box(Modifier.size(412.dp, 756.dp + extraTopInset())) {
-                    ChartImage(Res.drawable.chart_listening, 412.dp, 915.dp, Modifier.offset(y = extraTopInset()))
+                    ChartImage(ChartDrawables.ChartListening, 412.dp, 915.dp, Modifier.offset(y = extraTopInset()))
                     Box(Modifier.offset(y = extraTopInset())) {
                         TopBar(state, onClose, onOpenQueue = { isQueueOpen = true })
                         Cover(state.current)
@@ -226,10 +223,10 @@ private fun Cover(song: Song) {
 @Composable
 private fun Listeners(names: List<String>) {
     names.getOrNull(0)?.let {
-        Listener(it, Res.drawable.listener_sara, 33.49, 408.0, 54.56, 46.78, centerX = 62.0, initialY = 420.0, nameY = 462.0)
+        Listener(it, ChartDrawables.ListenerSara, 33.49, 408.0, 54.56, 46.78, centerX = 62.0, initialY = 420.0, nameY = 462.0)
     }
     names.getOrNull(1)?.let {
-        Listener(it, Res.drawable.listener_teo, 331.58, 424.61, 40.63, 48.50, centerX = 352.0, initialY = 436.0, nameY = 475.0)
+        Listener(it, ChartDrawables.ListenerTeo, 331.58, 424.61, 40.63, 48.50, centerX = 352.0, initialY = 436.0, nameY = 475.0)
     }
 }
 
@@ -272,7 +269,7 @@ private fun SongTitle(state: PlayerState, isSaved: Boolean, isTestSound: Boolean
         )
     }
     IconButtonAt(
-        icon = if (isSaved) Res.drawable.ic_heart_filled else Res.drawable.ic_heart,
+        icon = if (isSaved) ChartDrawables.HeartFilled else Res.drawable.ic_heart,
         description = stringResource(
             if (isSaved) Res.string.listening_remove_saved_song else Res.string.listening_save_song,
         ),

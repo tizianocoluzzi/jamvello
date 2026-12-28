@@ -52,10 +52,10 @@ import com.jamvello.ui.components.SongPickerSheet
 import com.jamvello.ui.components.extraTopInset
 import com.jamvello.ui.components.place
 import com.jamvello.ui.theme.ChartColors
+import com.jamvello.ui.theme.ChartDrawables
 import com.jamvello.ui.theme.distance
 import com.jamvello.ui.theme.street
 import jamvello.shared.generated.resources.Res
-import jamvello.shared.generated.resources.chart_nearby
 import jamvello.shared.generated.resources.common_distance_meters
 import jamvello.shared.generated.resources.common_listen_along
 import jamvello.shared.generated.resources.nearby_allow_location
@@ -78,7 +78,6 @@ import jamvello.shared.generated.resources.nearby_visibility_friends
 import jamvello.shared.generated.resources.nearby_visibility_private
 import jamvello.shared.generated.resources.nearby_you_marker
 import jamvello.shared.generated.resources.streets
-import jamvello.shared.generated.resources.you_marker
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.pluralStringResource
@@ -124,7 +123,7 @@ fun NearbyScreen(
             ChartCanvas {
                 // The chart has open water at the top, so a taller status bar only moves the header.
                 Box(Modifier.size(412.dp, 679.dp)) {
-                    ChartImage(Res.drawable.chart_nearby, 412.dp, 915.dp)
+                    ChartImage(ChartDrawables.ChartNearby, 412.dp, 915.dp)
                     if (state.canFindNeighbours) Streets()
                     state.neighbours.forEach { neighbour ->
                         Island(
@@ -281,7 +280,7 @@ private fun Island(neighbour: Neighbour, onClick: () -> Unit) {
 
 @Composable
 private fun YouMarker() {
-    Image(painterResource(Res.drawable.you_marker), null, Modifier.place(162.0, 442.0, 56.0, 56.0))
+    Image(painterResource(ChartDrawables.YouMarker), null, Modifier.place(162.0, 442.0, 56.0, 56.0))
     Text(
         text = stringResource(Res.string.nearby_you_marker),
         style = MaterialTheme.typography.titleMedium,

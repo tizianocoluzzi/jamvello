@@ -16,7 +16,7 @@ This is a Kotlin Multiplatform project targeting Android, iOS.
 
 Use the run configurations provided by the run widget in your IDE's toolbar. You can also use these commands and options:
 
-- Android app: `./gradlew :androidApp:assembleDebug`
+- Android app: `./gradlew :androidApp:assembleDebug`. Only a debug build has the [developer options](../../Docs/mobile_plan.md#developer-options), which choose the server and turn test sounds on or off. A release build can only use sample data without sound, because the app has no production server address.
 - iOS app: open the [/iosApp](./iosApp) directory in Xcode and run it from there.
 
 ### Text and colours

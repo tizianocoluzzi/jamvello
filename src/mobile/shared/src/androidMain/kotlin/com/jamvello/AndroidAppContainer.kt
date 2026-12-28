@@ -8,7 +8,7 @@ import com.jamvello.sensors.AndroidAccelerometerSource
 import com.jamvello.sensors.AndroidLocationSource
 import com.jamvello.sensors.SensorSampler
 
-fun createAppContainer(context: Context): AppContainer {
+fun createAppContainer(context: Context, hasDeveloperOptions: Boolean): AppContainer {
     val appContext = context.applicationContext
     return AppContainer(
         sensorSampler = SensorSampler(AndroidAccelerometerSource(appContext), AndroidLocationSource(appContext)),
@@ -16,6 +16,7 @@ fun createAppContainer(context: Context): AppContainer {
         createPlayer = { initialState, library, onError ->
             Media3PlayerRepository(appContext, library, initialState, onError)
         },
+        hasDeveloperOptions = hasDeveloperOptions,
     )
 }
 

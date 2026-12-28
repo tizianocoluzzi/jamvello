@@ -1,6 +1,6 @@
 # Mobile development plan
 
-Status (23 December 2026): steps 1 to 7 are done. Step 8 still needs a physical phone. Text resources, typed errors and the dark theme were added on 27 December 2026 (section 4).
+Status (23 December 2026): steps 1 to 7 are done. Step 8 still needs a physical phone. Text resources, typed errors and the dark theme were added on 27 December 2026, and the theme choice and developer options on 28 December 2026 (section 4).
 
 This plan covers the interface and the sensors. Next: [API reference](api.md) and [API integration plan](api_integration_plan.md) (25 December 2026).
 
@@ -10,7 +10,7 @@ Design: [Jamvello mobile mockup](https://www.figma.com/design/G9i1GDqQX1w4I3tnsL
 
 **In:** the Android views (Jetpack Compose, MVVM) and GPS + MEMS sampling, with tests for sampling rates and for the interface being displayed.
 
-**Out:** backend and REST calls, real authentication, audio playback, local database, uploading positions, background collection, iOS sensors. Screens run on sample data, or on a server chosen in the app. All of these except background collection and iOS sensors are covered by the [API integration plan](api_integration_plan.md), which says what is built.
+**Out:** backend and REST calls, real authentication, audio playback, local database, uploading positions, background collection, iOS sensors. Screens run on sample data or, in debug builds, on a server chosen in the app. All of these except background collection and iOS sensors are covered by the [API integration plan](api_integration_plan.md), which says what is built.
 
 ## 2. Starting point
 
@@ -39,7 +39,7 @@ After login, Login is removed from the back stack: Back from home leaves the app
 
 | Screen | Source | Content |
 |---|---|---|
-| Login | New | Form and button. With sample data, any non-empty input is accepted. With a server, the part of the email before @ selects a development account; the password is never sent. |
+| Login | New | Form and button. With sample data, any non-empty input is accepted. With a server, the part of the email before @ selects a development account; the password is never sent. The button that opens the server page exists only with [developer options](#developer-options). |
 | Nearby (home) | Figma | Map of nearby users. The sheet shows the most recently played song around the user, or the neighbour they tap |
 | Explore | Figma | Districts by distance, and search |
 | Listening | Figma | Player with seeking (tap or drag the loudness graph), listeners, queue and the shared queue setting |
@@ -47,13 +47,13 @@ After login, Login is removed from the back stack: Back from home leaves the app
 | Playlists / detail | New | List of playlists; songs of one playlist |
 | Friends | New | List of friends with what they are playing, if visible |
 | Friend profile | New | What they are playing, distance and shared playlists. Nothing is shown if they keep their music private |
-| Profile settings | New | Profile information and default privacy level |
+| Profile settings | New | Four sections: Appearance (theme), Privacy (default privacy level), [Developer options](#developer-options) (test sounds and server, debug builds only) and Account (log out) |
 
 New screens reuse the mockup's colours, typography and components. Lists have an empty state.
 
 **Privacy levels (proposal):** *Everyone nearby*, *Friends only*, *Private*. The initial value is *Everyone nearby*, because the mockup shows the user as visible to neighbours and friends. Changing the default applies at once. The choice is lost when the app process ends, until storage is added. The API has several settings instead of one level; see the [proposed mapping](api.md#11-what-the-app-shows-that-the-api-does-not-provide).
 
-**Limits of the sample data:** the map's coastline is one drawing made for the six sample neighbours, so real people will need it to be generated. The API gives distance ranges without a direction, so metres and true positions will not be available. Sample songs have no audio, so the player uses a generated test melody unless Test sounds is turned off.
+**Limits of the sample data:** the map's coastline is one drawing made for the six sample neighbours, so real people will need it to be generated. The API gives distance ranges without a direction, so metres and true positions will not be available. Sample songs have no audio, so a debug build plays a generated test melody unless Test sounds is turned off. A release build has no test melody.
 
 ## 4. Architecture
 
@@ -62,7 +62,7 @@ Composable screen <── StateFlow<UiState> ── ViewModel <── Repository
         └────────────── user actions ──────────^
 ```
 
-- Each screen is split into a route (gets the ViewModel) and a stateless composable (takes state and callbacks). Previews are meant to use the stateless one, but none exist yet. The interface tests open the whole app.
+- Each screen is split into a route (gets the ViewModel) and a stateless composable (takes state and callbacks). Previews use the stateless one. Only `ProfileSettingsScreen` has them: light, dark, and without developer options. The interface tests open the whole app.
 - Dependencies are passed by constructor from one small container; no DI framework for this size.
 - New dependencies: Navigation Compose (multiplatform), Play Services Location, coroutines-test, Compose UI test.
 
@@ -102,7 +102,9 @@ The server codes are listed in the [API reference](api.md#errors).
 
 ### Light and dark theme
 
-The app follows the phone's light or dark setting; it has no switch of its own. Light is the mockup's sea chart by day. Dark is the same chart as a dark ocean, and is not in the mockup.
+The user chooses *Light*, *Dark* or *System* in Profile settings, under Appearance. *System* is the initial value and follows the phone. The choice applies at once. `data/ThemeSetting.kt` saves it on the phone, so it survives a restart and a logout.
+
+Light is the mockup's sea chart by day. Dark is the same chart as a dark ocean, and is not in the mockup.
 
 Screens ask for a colour by its role, through `ChartColors`. The values of both themes are in `ui/theme/ChartColors.kt`:
 
@@ -117,8 +119,21 @@ Screens ask for a colour by its role, through `ChartColors`. The values of both 
 | `OnSignal` | Text and icons on `Signal` | `#FFFFFF` | `#071826` |
 | `SignalTextOnMap` | Small accent text on the map. Dark uses `Ink`, because `Signal` is hard to read there | `#BF1363` | `#E6F1F5` |
 
-- Drawings with several colours, or in the accent colour, have a second version in `composeResources/drawable-dark`, which repeats the dark values. Change both together. Drawings of one colour are tinted by the code. The PNG islands are the same in both themes.
-- `androidApp/src/main/res/values` and `values-night` set the window colour shown before the first frame. `MainActivity` chooses light or dark icons for the system bars.
+- Drawings with several colours, or in the accent colour, have a second version in `composeResources/drawable` whose name ends in `_dark`, which repeats the dark values. Change both together. `ui/theme/ChartDrawables.kt` picks the right one. A `drawable-dark` folder would not work, because it follows the phone and not the choice made in the app. Drawings of one colour are tinted by the code. The PNG islands are the same in both themes.
+- `androidApp/src/main/res/values` and `values-night` set the window colour shown before the first frame. `MainActivity` then makes the window background and the icons of the system bars follow the chosen theme.
+- **Known limit:** Android draws the start-up window before the app runs, so it uses the phone's theme. If the user chose the other one, the phone's theme is visible for a moment.
+
+### Developer options
+
+These are tools for testing: the Test sounds switch and the server address. They exist only when `AppContainer.hasDeveloperOptions` is true. The Android app sets it from `BuildConfig.DEBUG`, so it is true in debug builds and false in release builds.
+
+Without developer options:
+
+- Profile settings has no Developer options section, and the login page has no server button. The server page is not in the navigation at all.
+- A server address or Test sounds choice saved earlier by a debug build is ignored, but not deleted.
+- The message for a song without audio does not mention Test sounds.
+
+**Known gap:** the app has no production server address. A release build can therefore only use the sample data, without sound.
 
 ## 5. Sensor sampling
 
@@ -160,7 +175,7 @@ Run them with `./gradlew :shared:connectedAndroidDeviceTest`, with the screen un
 
 Emulator results, 23 December 2026: MEMS 10.0 Hz, GPS 0.96 Hz moving and 0.197 Hz still. The emulator's accelerometer runs at 15 Hz, so its samples are 66 or 133 ms apart, averaging 100 ms. Not yet measured on a phone.
 
-**Logic, host tests** (no device), added on 27 December 2026:
+**Logic, host tests** (no device), added on 27 and 28 December 2026:
 
 | Test | Checks |
 |---|---|
@@ -168,8 +183,10 @@ Emulator results, 23 December 2026: MEMS 10.0 Hz, GPS 0.96 Hz moving and 0.197 H
 | `RefreshableTest` | A failed refresh keeps the old content; trying again after a first failure shows loading |
 | `MessagesTest` | A failed action is reported; messages wait for the screen and keep their order |
 | `LoginViewModelTest`, `ExploreViewModelTest`, `ServerViewModelTest` | Input checks, busy and error states, search after a pause in typing, trying again. Connecting to a server is not covered |
+| `ThemeSettingTest` | The theme choice is saved; a missing or unknown value means *System* |
+| `AppContainerTest`, `TestSoundTest` | Without developer options the saved server and Test sounds are ignored but kept; the theme survives a logout and a change of server |
 
-Run all host tests with `./gradlew :shared:testAndroidHostTest`. Result on 27 December 2026: 63 passed. The 6 tests in `RealServerTest` were skipped, because they need a running server, given in `JAMVELLO_SERVER`. The other ViewModels have no direct tests.
+Run all host tests with `./gradlew :shared:testAndroidHostTest`. Result on 28 December 2026: 74 passed. The 6 tests in `RealServerTest` were skipped, because they need a running server, given in `JAMVELLO_SERVER`. The other ViewModels have no direct tests.
 
 **Interface, on the emulator:** for every screen, its key elements are displayed with fake data. Also: login opens Nearby, every destination is reachable, Back works, a selected privacy level appears selected. Visual match with Figma is checked by comparing screenshots by eye.
 
@@ -177,6 +194,8 @@ Emulator results, 27 December 2026:
 
 - **Light theme:** the 18 interface tests and 3 playback tests passed after the text change, before the theme change. Nine screens then looked identical, pixel by pixel, before and after the theme change.
 - **Dark theme:** the interface tests are **not completed**. The only run passed 6 of 18, then the emulator's graphics driver crashed because the computer ran out of memory, so the run is invalid. Checked by hand and with screenshots: nine screens, changing the system theme in both directions while the app is open, the snackbar, a dialog and a switch turned off.
+
+On 28 December 2026 two interface tests were added, for the theme choice and for the app without developer options, which makes 20. They compile, but the interface tests have **not been run** since the settings changed.
 
 ## 7. Steps
 

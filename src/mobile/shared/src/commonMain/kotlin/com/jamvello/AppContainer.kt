@@ -13,6 +13,7 @@ import com.jamvello.data.PlayerState
 import com.jamvello.data.PrivacyRepository
 import com.jamvello.data.SampleData
 import com.jamvello.data.SilentPlayerRepository
+import com.jamvello.data.ThemeSetting
 import com.jamvello.data.playback.AudioLibrary
 import com.jamvello.data.playback.TestSoundSetting
 import com.jamvello.data.remote.ApiException
@@ -45,21 +46,30 @@ typealias PlayerFactory =
 /** Shows a player without sound, for tests and for iOS. */
 private val silentPlayer: PlayerFactory = { initialState, _, _ -> SilentPlayerRepository(initialState) }
 
-/** The app's dependencies. [sensorSampler] is null where sensors are not implemented (iOS). */
+/**
+ * The app's dependencies. [sensorSampler] is null where sensors are not implemented (iOS).
+ *
+ * [hasDeveloperOptions] must be false in production: the server address and the test sounds are then ignored.
+ */
 class AppContainer(
     val sensorSampler: SensorSampler? = null,
     private val store: KeyValueStore = InMemoryStore(),
     private val createPlayer: PlayerFactory = silentPlayer,
+    val hasDeveloperOptions: Boolean = false,
 ) {
     val messages = Messages()
-    val testSounds = TestSoundSetting(store)
+
+    /** Belongs to the phone, not to the session. */
+    val theme = ThemeSetting(store)
+    val testSounds = TestSoundSetting(store, isAvailable = hasDeveloperOptions)
     private val _session = MutableStateFlow(newSession())
 
     /** Replaced when the user logs out or picks another server, which also returns to the login page. */
     val session = _session.asStateFlow()
 
-    /** Null goes back to the sample data. */
+    /** Null goes back to the sample data. Does nothing without developer options. */
     fun useServer(address: ServerAddress?) {
+        if (!hasDeveloperOptions) return
         store.set(SERVER_ADDRESS, address?.toString())
         startNewSession()
     }
@@ -82,7 +92,7 @@ class AppContainer(
     }
 
     private fun newSession(): AppSession {
-        val address = store.get(SERVER_ADDRESS)?.let(ServerAddress::parse)
+        val address = if (hasDeveloperOptions) store.get(SERVER_ADDRESS)?.let(ServerAddress::parse) else null
         return if (address == null) {
             val library = AudioLibrary(testSounds)
             sampleSession(library, createPlayer(SampleData.player, library, ::showFailure))

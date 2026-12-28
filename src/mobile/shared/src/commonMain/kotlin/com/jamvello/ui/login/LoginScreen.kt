@@ -41,9 +41,9 @@ import com.jamvello.ui.components.extraTopInset
 import com.jamvello.ui.components.place
 import com.jamvello.ui.text
 import com.jamvello.ui.theme.ChartColors
+import com.jamvello.ui.theme.ChartDrawables
 import jamvello.shared.generated.resources.Res
 import jamvello.shared.generated.resources.app_name
-import jamvello.shared.generated.resources.chart_you
 import jamvello.shared.generated.resources.login_email
 import jamvello.shared.generated.resources.login_error_email_missing
 import jamvello.shared.generated.resources.login_error_invalid_name
@@ -67,6 +67,7 @@ import org.jetbrains.compose.resources.stringResource
 fun LoginScreen(
     state: LoginUiState,
     serverName: String,
+    hasDeveloperOptions: Boolean,
     onLogIn: (String, String) -> Unit,
     onOpenServer: () -> Unit,
     modifier: Modifier = Modifier,
@@ -82,7 +83,7 @@ fun LoginScreen(
         Column(Modifier.verticalScroll(rememberScrollState())) {
             ChartCanvas {
                 Box(Modifier.size(412.dp, 490.dp + extraTopInset())) {
-                    ChartImage(Res.drawable.chart_you, 412.dp, 540.dp, Modifier.offset(y = extraTopInset()))
+                    ChartImage(ChartDrawables.ChartYou, 412.dp, 540.dp, Modifier.offset(y = extraTopInset()))
                     Box(Modifier.offset(y = extraTopInset())) {
                         Image(painterResource(Res.drawable.you_salt), null, Modifier.place(215.5, 145.29, 99.95, 86.04))
                         Image(painterResource(Res.drawable.you_marea), null, Modifier.place(236.54, 294.29, 127.98, 115.5))
@@ -131,12 +132,14 @@ fun LoginScreen(
                     onClick = submit,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                PillButton(
-                    text = stringResource(Res.string.login_server, serverName),
-                    onClick = onOpenServer,
-                    modifier = Modifier.fillMaxWidth(),
-                    kind = PillKind.SECONDARY,
-                )
+                if (hasDeveloperOptions) {
+                    PillButton(
+                        text = stringResource(Res.string.login_server, serverName),
+                        onClick = onOpenServer,
+                        modifier = Modifier.fillMaxWidth(),
+                        kind = PillKind.SECONDARY,
+                    )
+                }
             }
         }
     }

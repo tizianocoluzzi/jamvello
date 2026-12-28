@@ -9,12 +9,16 @@ import kotlinx.coroutines.flow.update
 
 private const val TEST_SOUNDS = "test-sounds"
 
-/** Whether songs without audio play a generated melody, so that the player can be tried without a music server. */
-class TestSoundSetting(private val store: KeyValueStore) {
-    private val _isOn = MutableStateFlow(store.get(TEST_SOUNDS) != "off")
+/**
+ * Whether songs without audio play a generated melody, so that the player can be tried without a music server.
+ * Always off when not [isAvailable]; the stored choice is kept.
+ */
+class TestSoundSetting(private val store: KeyValueStore, private val isAvailable: Boolean = true) {
+    private val _isOn = MutableStateFlow(isAvailable && store.get(TEST_SOUNDS) != "off")
     val isOn = _isOn.asStateFlow()
 
     fun set(isOn: Boolean) {
+        if (!isAvailable) return
         store.set(TEST_SOUNDS, if (isOn) "on" else "off")
         _isOn.value = isOn
     }

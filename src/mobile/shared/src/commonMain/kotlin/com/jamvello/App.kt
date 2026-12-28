@@ -1,6 +1,7 @@
 package com.jamvello
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -8,6 +9,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -25,9 +27,11 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.savedstate.read
+import com.jamvello.data.ThemeMode
 import com.jamvello.data.map
 import com.jamvello.data.remote.ServerAddress
 import com.jamvello.sensors.SensorViewModel
+import com.jamvello.ui.LocalHasDeveloperOptions
 import com.jamvello.ui.Message
 import com.jamvello.ui.components.MainNavigationBar
 import com.jamvello.ui.components.MainTab
@@ -106,11 +110,23 @@ private fun NavHostController.open(tab: MainTab) = navigate(tab.route) {
 fun App(container: AppContainer = remember { AppContainer() }) {
     val session by container.session.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
-    LaunchedEffect(container) { container.messages.flow.collect { snackbar.showSnackbar(it.loadText()) } }
+    LaunchedEffect(container) {
+        container.messages.flow.collect { snackbar.showSnackbar(it.loadText(container.hasDeveloperOptions)) }
+    }
+    val themeMode by container.theme.mode.collectAsStateWithLifecycle()
+    val isDark = when (themeMode) {
+        ThemeMode.LIGHT -> false
+        ThemeMode.DARK -> true
+        ThemeMode.SYSTEM -> isSystemInDarkTheme()
+    }
 
     // A new session starts again from the login page, with new ViewModels. The same happens when Android restores the
     // app after closing it, because the user is no longer signed in.
-    JamvelloTheme { key(session) { SessionContent(container, session, snackbar) } }
+    JamvelloTheme(isDark) {
+        CompositionLocalProvider(LocalHasDeveloperOptions provides container.hasDeveloperOptions) {
+            key(session) { SessionContent(container, session, snackbar) }
+        }
+    }
 }
 
 @Composable
@@ -174,6 +190,7 @@ private fun AppNavHost(navController: NavHostController, container: AppContainer
                 LoginScreen(
                     state = state,
                     serverName = session.serverName,
+                    hasDeveloperOptions = container.hasDeveloperOptions,
                     onLogIn = { email, password ->
                         val refused = { viewModel.showError(LoginError.LocalNetworkRefused) }
                         session.server.whenReachable(withLocalNetwork, refused) { viewModel.logIn(email, password) }
@@ -182,25 +199,30 @@ private fun AppNavHost(navController: NavHostController, container: AppContainer
                 )
             }
         }
-        composable(Routes.SERVER) {
-            val viewModel = viewModel { ServerViewModel(container) }
-            val state by viewModel.uiState.collectAsStateWithLifecycle()
-            val withLocalNetwork = rememberLocalNetworkPermission()
-            ServerScreen(
-                state = state,
-                onConnect = { text ->
-                    viewModel.parse(text)?.let { address ->
-                        address.whenReachable(withLocalNetwork, viewModel::onLocalNetworkRefused) {
-                            viewModel.connect(address)
-                        }
-                    }
-                },
-                onUseSampleData = viewModel::useSampleData,
-                onBack = { navController.popBackStack() },
-            )
-        }
+        if (container.hasDeveloperOptions) serverPage(navController, container)
         mainTabs(navController, container, session)
         youPages(navController, container, session)
+    }
+}
+
+/** For developers only: without developer options this page is not in the app's navigation at all. */
+private fun NavGraphBuilder.serverPage(navController: NavHostController, container: AppContainer) {
+    composable(Routes.SERVER) {
+        val viewModel = viewModel { ServerViewModel(container) }
+        val state by viewModel.uiState.collectAsStateWithLifecycle()
+        val withLocalNetwork = rememberLocalNetworkPermission()
+        ServerScreen(
+            state = state,
+            onConnect = { text ->
+                viewModel.parse(text)?.let { address ->
+                    address.whenReachable(withLocalNetwork, viewModel::onLocalNetworkRefused) {
+                        viewModel.connect(address)
+                    }
+                }
+            },
+            onUseSampleData = viewModel::useSampleData,
+            onBack = { navController.popBackStack() },
+        )
     }
 }
 
@@ -353,16 +375,20 @@ private fun NavGraphBuilder.youPages(
     }
     composable(Routes.PROFILE_SETTINGS) {
         val viewModel = viewModel { ProfileSettingsViewModel(session.music, session.privacy, container.messages) }
+        val themeMode by container.theme.mode.collectAsStateWithLifecycle()
         val playsTestSounds by container.testSounds.isOn.collectAsStateWithLifecycle()
         val scope = rememberCoroutineScope()
         val settings by viewModel.settings.collectAsStateWithLifecycle()
         ProfileSettingsScreen(
             userName = viewModel.userName,
+            themeMode = themeMode,
             defaultLevel = settings.defaultLevel,
-            serverName = session.serverName,
+            hasDeveloperOptions = container.hasDeveloperOptions,
             playsTestSounds = playsTestSounds,
-            onTestSounds = container.testSounds::set,
+            serverName = session.serverName,
+            onSelectTheme = container.theme::set,
             onSelectLevel = viewModel::setDefaultLevel,
+            onTestSounds = container.testSounds::set,
             onOpenServer = { navController.navigate(Routes.SERVER) { launchSingleTop = true } },
             onLogOut = { scope.launch { container.logOut() } },
             onBack = { navController.popBackStack() },

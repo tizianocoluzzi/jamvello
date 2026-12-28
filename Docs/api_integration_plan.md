@@ -4,9 +4,9 @@ How the app moves from sample data to the API described in [api.md](api.md), and
 
 Status, 27 December 2026: partly built. Sections 1 to 8 are the plan of 25 December 2026, so section 2 describes the app before this work.
 
-- **In the code:** `CloudApi` and its DTOs, choosing a server in the app, development sign-in and profile creation, playlists, song search, the friends list, answering friend requests (sending one is not in the app), privacy settings, the Media3 player and listening updates. Errors reach the screen as [typed failures](mobile_plan.md#errors).
+- **In the code:** `CloudApi` and its DTOs, choosing a server in the app (debug builds only), development sign-in and profile creation, playlists, song search, the friends list, answering friend requests (sending one is not in the app), privacy settings, the Media3 player and listening updates. Errors reach the screen as [typed failures](mobile_plan.md#errors).
 - **Not in the code:** the simulator, Firebase sign-in and token refresh, presence and nearby people, Jams and their WebSocket, Edge calls (`CloudApi` has the two routing calls, but nothing uses them), and offline storage with Room.
-- **Different from the plan:** `MusicRepository` was not split, and the app switches between sample data and one server address instead of the four modes in section 5.
+- **Different from the plan:** `MusicRepository` was not split, and the app switches between sample data and one server address instead of the four modes in section 5. Only debug builds can choose a server; a release build always uses sample data. See [developer options](mobile_plan.md#developer-options).
 
 ## 1. Scope
 

@@ -1,6 +1,5 @@
 package com.jamvello.ui.theme
 
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
@@ -83,10 +82,9 @@ val Typography.distance: TextStyle get() = bodyLarge.copy(fontStyle = FontStyle.
 
 val Typography.street: TextStyle get() = distance.copy(fontSize = 13.sp, lineHeight = 16.sp)
 
-/** Follows the system setting, like the drawables in `drawable-dark`. */
+/** [isDark] is the user's choice, so nothing inside may ask the system instead. */
 @Composable
-fun JamvelloTheme(content: @Composable () -> Unit) {
-    val isDark = isSystemInDarkTheme()
+fun JamvelloTheme(isDark: Boolean, content: @Composable () -> Unit) {
     MaterialTheme(colorScheme = if (isDark) DarkScheme else LightScheme, typography = chartTypography()) {
         CompositionLocalProvider(
             LocalChartPalette provides if (isDark) DarkPalette else LightPalette,
