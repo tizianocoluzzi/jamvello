@@ -1,0 +1,5 @@
+<resources>
+    <!-- Must match the app backgrounds. Both are needed at once, because the user can choose the other theme. -->
+    <color name="window_background_light">#EEF6F8</color>
+    <color name="window_background_dark">#071826</color>
+</resources>

@@ -1,0 +1,250 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Names of songs, people and places are data and do not belong here. -->
+<resources>
+    <string name="app_name">Jamvello</string>
+
+    <!-- Shared by several screens -->
+    <string name="common_loading">Loading…</string>
+    <string name="common_try_again">Try again</string>
+    <string name="common_cancel">Cancel</string>
+    <string name="common_back">Back</string>
+    <string name="common_listen_along">Listen along</string>
+    <string name="common_older_content">Showing older content. %1$s</string>
+    <string name="common_distance_meters">%1$d m</string>
+    <!-- Minutes, then seconds with two digits -->
+    <string name="common_duration">%1$d:%2$s</string>
+
+    <!-- Navigation bar -->
+    <string name="tab_nearby">Nearby</string>
+    <string name="tab_explore">Explore</string>
+    <string name="tab_listening">Listening</string>
+    <string name="tab_you">You</string>
+
+    <!-- Failures reported by the server or the player -->
+    <string name="failure_network">Can't reach the server. Check that it is running and that you are on the same network.</string>
+    <string name="failure_bad_response">The server gave an answer the app doesn't understand.</string>
+    <string name="failure_unknown_account">The server doesn't recognise this account.</string>
+    <string name="failure_unavailable">This is no longer available.</string>
+    <string name="failure_playlist_full">This playlist is full.</string>
+    <string name="failure_invalid_details">The server didn't accept these details.</string>
+    <string name="failure_already_taken">This is already taken.</string>
+    <string name="failure_missing_audio">This song has no audio yet.</string>
+    <!-- Only in versions with developer options -->
+    <string name="failure_missing_audio_test_sounds">This song has no audio yet. Turn on Test sounds in Settings to hear a melody instead.</string>
+    <string name="failure_playback">Couldn't play this song.</string>
+    <string name="failure_app_closed">Open Jamvello to play this song.</string>
+    <string name="failure_other">Something went wrong.</string>
+
+    <!-- Login -->
+    <string name="login_tagline">Hear the music around you</string>
+    <string name="login_email">Email</string>
+    <string name="login_password">Password</string>
+    <string name="login_submit">Log in</string>
+    <string name="login_submitting">Logging in…</string>
+    <string name="login_server">Server: %1$s</string>
+    <string name="login_error_email_missing">Enter your email</string>
+    <string name="login_error_password_missing">Enter your password</string>
+    <string name="login_error_invalid_username">The username needs 3 to 30 lowercase letters, digits or underscores</string>
+    <plurals name="login_error_invalid_name">
+        <item quantity="one">Enter a name of up to %1$d character</item>
+        <item quantity="other">Enter a name of up to %1$d characters</item>
+    </plurals>
+    <string name="login_error_username_taken">This username is already taken</string>
+    <string name="login_error_local_network">Allow access to nearby devices to reach the server</string>
+
+    <!-- Create profile -->
+    <string name="create_profile_title">Create your profile</string>
+    <string name="create_profile_subtitle">This is how friends will see you</string>
+    <string name="create_profile_username">Username</string>
+    <string name="create_profile_name">Name</string>
+    <string name="create_profile_privacy_note">No one can see what you play until you change your privacy in Settings.</string>
+    <string name="create_profile_submit">Create profile</string>
+    <string name="create_profile_submitting">Creating…</string>
+
+    <!-- Server -->
+    <string name="server_title">Server</string>
+    <string name="server_sample_data">Sample data</string>
+    <string name="server_using_sample_data">Using sample data</string>
+    <string name="server_address">Address</string>
+    <string name="server_connect">Connect</string>
+    <string name="server_connecting">Connecting…</string>
+    <string name="server_use_sample_data">Use sample data</string>
+    <string name="server_note_logs_out">Changing the server logs you out.</string>
+    <string name="server_note_address">To use your computer, connect it to the same Wi-Fi as this phone and enter its IP address, for example 192.168.1.20. The port is 8000 unless you add another one.</string>
+    <string name="server_note_start">On the computer, start the server with --host 0.0.0.0, or the phone can't reach it. Then log in as chrision, tiziano or aldo, with any password.</string>
+    <string name="server_error_invalid_address">Enter an address such as 192.168.1.20:8000</string>
+    <string name="server_error_local_network">Allow access to nearby devices, or the app can't reach your computer.</string>
+    <!-- The server's address, then what went wrong -->
+    <string name="server_error_failed">%1$s: %2$s</string>
+
+    <!-- Nearby -->
+    <!-- Shown in place of a district's name when the server can't find people nearby -->
+    <string name="nearby_title">Nearby</string>
+    <plurals name="nearby_people_in_earshot">
+        <item quantity="one">%1$d person in earshot</item>
+        <item quantity="other">%1$d people in earshot</item>
+    </plurals>
+    <string name="nearby_not_supported">This server can't find people around you yet</string>
+    <string name="nearby_visibility_everyone">Visible</string>
+    <string name="nearby_visibility_friends">Friends only</string>
+    <string name="nearby_visibility_private">Hidden</string>
+    <string name="nearby_location_notice">Jamvello uses your precise location to find who is playing music near you.</string>
+    <string name="nearby_allow_location">Allow location</string>
+    <!-- A person, then a song -->
+    <string name="nearby_neighbour_description">%1$s, playing %2$s</string>
+    <string name="nearby_you_marker">You</string>
+    <!-- An artist, then a person -->
+    <string name="nearby_playing_for">%1$s, playing for %2$s</string>
+    <string name="nearby_suggest_song">Suggest a song</string>
+    <string name="nearby_suggest_song_to">Suggest a song to %1$s</string>
+    <!-- A song, then a person -->
+    <string name="nearby_song_suggested">%1$s suggested to %2$s</string>
+
+    <!-- Explore -->
+    <string name="explore_title">Explore</string>
+    <string name="explore_search_hint_places">Search songs, artists or places</string>
+    <string name="explore_search_hint_albums">Search songs, artists or albums</string>
+    <!-- %2$s describes the district's sound -->
+    <plurals name="explore_district_description">
+        <item quantity="one">%2$s\n%1$d person playing now.</item>
+        <item quantity="other">%2$s\n%1$d people playing now.</item>
+    </plurals>
+    <!-- A district, then a song -->
+    <string name="explore_top_song_description">Top song in %1$s: %2$s</string>
+    <string name="explore_empty">There are no songs here yet.</string>
+    <string name="explore_nothing_found">Nothing found for “%1$s”. Try another name.</string>
+
+    <!-- Listening -->
+    <string name="listening_close">Close player</string>
+    <string name="listening_open_queue">Open queue</string>
+    <string name="listening_queue_title">Queue</string>
+    <string name="listening_no_listeners">No one is listening along</string>
+    <plurals name="listening_listeners">
+        <item quantity="one">%1$d neighbour is listening along</item>
+        <item quantity="other">%1$d neighbours are listening along</item>
+    </plurals>
+    <string name="listening_cover_description">%1$s cover</string>
+    <string name="listening_artist_test_sound">%1$s (test sound)</string>
+    <string name="listening_save_song">Save song</string>
+    <string name="listening_remove_saved_song">Remove from saved songs</string>
+    <string name="listening_position">Song position</string>
+    <!-- Two durations: the position, then the song's length -->
+    <string name="listening_position_state">%1$s of %2$s</string>
+    <string name="listening_play">Play</string>
+    <string name="listening_pause">Pause</string>
+    <string name="listening_previous_song">Previous song</string>
+    <string name="listening_next_song">Next song</string>
+    <string name="listening_neighbours_can_add">Neighbours can add songs</string>
+    <string name="listening_nothing_next">Nothing is up next</string>
+    <string name="listening_next_up">Next up: %1$s</string>
+    <!-- A song, then a person -->
+    <string name="listening_next_up_added_by">Next up: %1$s, added by %2$s</string>
+    <!-- An artist, then a person -->
+    <string name="listening_artist_added_by">%1$s, added by %2$s</string>
+    <string name="listening_empty_title">Nothing playing</string>
+    <string name="listening_empty_message">Pick a song in Explore or in one of your playlists.</string>
+    <string name="listening_empty_explore">Explore songs</string>
+
+    <!-- You -->
+    <string name="you_places_summary">3 places shaped your island this month</string>
+    <string name="you_settings">Settings</string>
+    <!-- A place, then a song -->
+    <string name="you_most_played_description">Most played at %1$s: %2$s</string>
+    <string name="you_load_failed">Couldn't load</string>
+    <string name="you_share">Share what I'm playing</string>
+    <string name="you_share_everyone">Neighbours and friends can see it</string>
+    <string name="you_share_friends">Only friends can see it</string>
+    <string name="you_share_private">No one can see it</string>
+    <string name="you_hide_near_home">Hide me near home</string>
+    <string name="you_hide_near_home_on">No one sees you within 200 m</string>
+    <string name="you_hide_near_home_off">People can see you near home</string>
+
+    <!-- Playlists -->
+    <string name="playlists_title">Playlists</string>
+    <!-- %1$d is the total, %2$d how many of them are shared -->
+    <plurals name="playlists_summary">
+        <item quantity="one">%1$d saved, %2$d shared with friends</item>
+        <item quantity="other">%1$d saved, %2$d shared with friends</item>
+    </plurals>
+    <string name="playlists_new">New playlist</string>
+    <string name="playlists_empty">You have no playlists yet.</string>
+    <string name="playlists_name">Playlist name</string>
+    <string name="playlists_create">Create</string>
+    <plurals name="playlist_songs">
+        <item quantity="one">%1$d song</item>
+        <item quantity="other">%1$d songs</item>
+    </plurals>
+    <plurals name="playlist_songs_shared">
+        <item quantity="one">%1$d song, shared with friends</item>
+        <item quantity="other">%1$d songs, shared with friends</item>
+    </plurals>
+    <string name="playlist_empty">This playlist has no songs yet.</string>
+    <string name="playlist_play_all">Play all</string>
+    <string name="playlist_add_song">Add a song</string>
+    <string name="playlist_remove_song">Remove %1$s</string>
+    <string name="playlist_delete">Delete playlist</string>
+    <string name="playlist_delete_question">Delete “%1$s”? This can't be undone.</string>
+    <string name="playlist_delete_confirm">Delete</string>
+
+    <!-- Friends -->
+    <string name="friends_title">Friends</string>
+    <plurals name="friends_summary">
+        <item quantity="one">%1$d friend</item>
+        <item quantity="other">%1$d friends</item>
+    </plurals>
+    <!-- %1$d is the total, %2$d how many of them are near -->
+    <plurals name="friends_summary_in_earshot">
+        <item quantity="one">%1$d friend, %2$d in earshot now</item>
+        <item quantity="other">%1$d friends, %2$d in earshot now</item>
+    </plurals>
+    <string name="friends_requests">Requests</string>
+    <string name="friends_empty">You have no friends on Jamvello yet.</string>
+    <string name="friends_in_earshot">In earshot</string>
+    <string name="friends_further_away">Further away</string>
+    <string name="friends_all">Your friends</string>
+    <!-- %1$s is a username -->
+    <string name="friends_request_message">@%1$s wants to be your friend</string>
+    <string name="friends_accept">Accept</string>
+    <string name="friends_decline">Decline</string>
+    <string name="friends_music_private">Keeps their music private</string>
+    <string name="friends_music_not_shared">Not sharing any music right now</string>
+    <!-- A song, then its artist -->
+    <string name="friends_song">%1$s, %2$s</string>
+
+    <!-- Friend profile -->
+    <string name="friend_in_earshot">In earshot, %1$d m away</string>
+    <string name="friend_out_of_earshot">Out of earshot</string>
+    <string name="friend_not_found">This person is no longer in your friends.</string>
+    <string name="friend_music_private">%1$s keeps their music private.</string>
+    <string name="friend_music_not_shared">%1$s is not sharing any music right now.</string>
+    <string name="friend_playing_now">Playing now</string>
+    <string name="friend_shared_playlists">Shared playlists</string>
+    <string name="friend_no_shared_playlists">%1$s has not shared any playlists.</string>
+    <string name="friend_remove">Remove friend</string>
+    <string name="friend_remove_question">Remove %1$s from your friends?</string>
+    <string name="friend_remove_confirm">Remove</string>
+
+    <!-- Profile settings -->
+    <string name="settings_title">Profile settings</string>
+    <string name="settings_section_appearance">Appearance</string>
+    <string name="settings_section_privacy">Privacy</string>
+    <string name="settings_section_developer">Developer options</string>
+    <string name="settings_section_developer_explanation">For testing. Not in released versions.</string>
+    <string name="settings_section_account">Account</string>
+    <string name="settings_theme">Theme</string>
+    <string name="settings_theme_light">Light</string>
+    <string name="settings_theme_dark">Dark</string>
+    <string name="settings_theme_system">System</string>
+    <string name="settings_theme_system_explanation">Same as your phone</string>
+    <string name="settings_privacy">Default privacy</string>
+    <string name="settings_privacy_explanation">Who can see what you play and join your queue.</string>
+    <string name="settings_privacy_everyone">Everyone nearby</string>
+    <string name="settings_privacy_everyone_explanation">Neighbours and friends</string>
+    <string name="settings_privacy_friends">Friends only</string>
+    <string name="settings_privacy_friends_explanation">Neighbours you don't know can't see you</string>
+    <string name="settings_privacy_private">Private</string>
+    <string name="settings_privacy_private_explanation">No one, until you choose to share</string>
+    <string name="settings_test_sounds">Test sounds</string>
+    <string name="settings_test_sounds_explanation">Play a melody when a song has no audio</string>
+    <string name="settings_log_out">Log out</string>
+</resources>
