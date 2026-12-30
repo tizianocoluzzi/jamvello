@@ -1,0 +1,24 @@
+services:
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+  tests:
+    build:
+      context: ..
+      dockerfile: infra/Dockerfile
+      target: test
+    environment:
+      APP_ENV: test
+      AUTH_MODE: dev
+      EDGE_ID: edge-test
+      REDIS_URL: redis://redis:6379/0
+      REDIS_KEY_PREFIX: jamvello:edge:test
+    depends_on:
+      redis:
+        condition: service_healthy
