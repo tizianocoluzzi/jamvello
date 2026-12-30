@@ -9,6 +9,7 @@ from app.core.errors import fail
 from app.core.redis_client import EdgeRedis
 from app.jams.schemas import (
     JamCreate,
+    JamPatch,
     JamSummary,
     Member,
     PlaybackState,
@@ -17,9 +18,110 @@ from app.jams.schemas import (
     WSCommand,
     WSEvent,
 )
+from app.presence.service import NEARBY_MAX_RADIUS_M, PresenceService
 
-# Atomic Redis Lua script: guarantees serialized, race-free queue edits,
-# epoch/version fencing, server-side permission checks, and op_id deduplication.
+_JOIN_LUA = """
+local state_key = KEYS[1]
+local user_id = ARGV[1]
+
+local raw = redis.call('GET', state_key)
+if not raw then
+    return cjson.encode({status = 'NOT_FOUND'})
+end
+
+local snap = cjson.decode(raw)
+for _, m in ipairs(snap.members) do
+    if m.user_id == user_id then
+        return cjson.encode({status = 'ALREADY_MEMBER', snapshot = snap})
+    end
+end
+
+if snap.jam.visibility == 'PRIVATE' then
+    return cjson.encode({status = 'FORBIDDEN'})
+end
+
+table.insert(snap.members, {user_id = user_id, role = 'PARTICIPANT'})
+snap.jam.participant_count = #snap.members
+snap.version = snap.version + 1
+redis.call('SET', state_key, cjson.encode(snap))
+return cjson.encode({status = 'OK', snapshot = snap})
+"""
+
+_LEAVE_LUA = """
+local state_key = KEYS[1]
+local user_id = ARGV[1]
+
+local raw = redis.call('GET', state_key)
+if not raw then
+    return cjson.encode({status = 'NOT_FOUND'})
+end
+
+local snap = cjson.decode(raw)
+local idx_found = nil
+local role_found = nil
+for idx, m in ipairs(snap.members) do
+    if m.user_id == user_id then
+        idx_found = idx
+        role_found = m.role
+        break
+    end
+end
+
+if not idx_found then
+    return cjson.encode({status = 'FORBIDDEN'})
+end
+if role_found == 'HOST' then
+    return cjson.encode({status = 'HOST_MUST_END_ROOM'})
+end
+
+table.remove(snap.members, idx_found)
+snap.jam.participant_count = #snap.members
+snap.version = snap.version + 1
+redis.call('SET', state_key, cjson.encode(snap))
+return cjson.encode({status = 'OK', snapshot = snap})
+"""
+
+_PATCH_LUA = """
+local state_key = KEYS[1]
+local actor_id = ARGV[1]
+local expected_version = tonumber(ARGV[2])
+local patch = cjson.decode(ARGV[3])
+
+local raw = redis.call('GET', state_key)
+if not raw then
+    return cjson.encode({status = 'NOT_FOUND'})
+end
+
+local snap = cjson.decode(raw)
+if snap.jam.host_id ~= actor_id then
+    return cjson.encode({status = 'FORBIDDEN'})
+end
+if snap.version ~= expected_version then
+    return cjson.encode({status = 'VERSION_CONFLICT', version = snap.version})
+end
+
+local prev_visibility = snap.jam.visibility
+if patch.name ~= nil then
+    snap.jam.name = patch.name
+end
+if patch.visibility ~= nil then
+    snap.jam.visibility = patch.visibility
+end
+if patch.queue_policy ~= nil then
+    snap.queue_policy = patch.queue_policy
+end
+
+snap.version = snap.version + 1
+redis.call('SET', state_key, cjson.encode(snap))
+return cjson.encode({
+    status = 'OK',
+    prev_visibility = prev_visibility,
+    snapshot = snap,
+})
+"""
+
+# Atomic Redis Lua script for all live WebSocket commands:
+# guarantees serialized edits, epoch/version fencing, ACL enforcement, and op_id deduplication.
 _MUTATION_LUA = """
 local state_key = KEYS[1]
 local ops_key = KEYS[2]
@@ -29,8 +131,9 @@ local expected_epoch = tonumber(ARGV[2])
 local expected_version = tonumber(ARGV[3])
 local cmd_type = ARGV[4]
 local actor_id = ARGV[5]
-local arg_value = ARGV[6]
+local payload = cjson.decode(ARGV[6])
 local new_item_id = ARGV[7]
+local now_iso = ARGV[8]
 
 local raw = redis.call('GET', state_key)
 if not raw then
@@ -39,8 +142,9 @@ end
 
 local snap = cjson.decode(raw)
 
-if redis.call('HEXISTS', ops_key, op_id) == 1 then
-    return cjson.encode({status = 'DUPLICATE', snapshot = snap})
+local dup_event_type = redis.call('HGET', ops_key, op_id)
+if dup_event_type then
+    return cjson.encode({status = 'DUPLICATE', event_type = dup_event_type, snapshot = snap})
 end
 
 if snap.epoch ~= expected_epoch then
@@ -63,20 +167,30 @@ if not actor_role then
     return cjson.encode({status = 'FORBIDDEN', epoch = snap.epoch, version = snap.version})
 end
 
-if actor_role ~= 'HOST' and snap.queue_policy ~= 'PARTICIPANTS' then
+local is_queue_cmd = string.sub(cmd_type, 1, 6) == 'queue.'
+local is_playback_cmd = string.sub(cmd_type, 1, 9) == 'playback.'
+
+if is_queue_cmd and actor_role ~= 'HOST' and snap.queue_policy ~= 'PARTICIPANTS' then
     return cjson.encode({status = 'FORBIDDEN', epoch = snap.epoch, version = snap.version})
 end
+
+if is_playback_cmd and actor_role ~= 'HOST' then
+    return cjson.encode({status = 'FORBIDDEN', epoch = snap.epoch, version = snap.version})
+end
+
+local event_type = 'queue.updated'
 
 if cmd_type == 'queue.add' then
     table.insert(snap.queue, {
         item_id = new_item_id,
-        song_id = arg_value,
+        song_id = payload.song_id,
         added_by = actor_id,
     })
+
 elseif cmd_type == 'queue.remove' then
     local removed = false
     for idx, item in ipairs(snap.queue) do
-        if item.item_id == arg_value then
+        if item.item_id == payload.item_id then
             table.remove(snap.queue, idx)
             removed = true
             break
@@ -85,16 +199,134 @@ elseif cmd_type == 'queue.remove' then
     if not removed then
         return cjson.encode({status = 'ITEM_NOT_FOUND', epoch = snap.epoch, version = snap.version})
     end
+
+elseif cmd_type == 'queue.reorder' then
+    local new_ids = payload.item_ids
+    if #new_ids ~= #snap.queue then
+        return cjson.encode({status = 'INVALID_ORDER', epoch = snap.epoch, version = snap.version})
+    end
+    local by_id = {}
+    for _, item in ipairs(snap.queue) do
+        by_id[item.item_id] = item
+    end
+    local seen = {}
+    local reordered = {}
+    for _, id in ipairs(new_ids) do
+        if seen[id] or not by_id[id] then
+            return cjson.encode({
+                status = 'INVALID_ORDER',
+                epoch = snap.epoch,
+                version = snap.version,
+            })
+        end
+        seen[id] = true
+        table.insert(reordered, by_id[id])
+    end
+    snap.queue = reordered
+
+elseif cmd_type == 'playback.play' then
+    event_type = 'playback.updated'
+    local target_id = payload.item_id
+    if target_id ~= nil and target_id ~= cjson.null then
+        local found = nil
+        for _, item in ipairs(snap.queue) do
+            if item.item_id == target_id then
+                found = item
+                break
+            end
+        end
+        if not found then
+            return cjson.encode({
+                status = 'ITEM_NOT_FOUND',
+                epoch = snap.epoch,
+                version = snap.version,
+            })
+        end
+        snap.playback.song_id = found.song_id
+        snap.jam.current_song_id = found.song_id
+        snap.playback.state = 'PLAYING'
+        snap.playback.position_ms = 0
+        snap.playback.updated_at = now_iso
+    else
+        local has_current = snap.playback.song_id ~= nil and snap.playback.song_id ~= cjson.null
+        if has_current then
+            snap.playback.state = 'PLAYING'
+            snap.playback.updated_at = now_iso
+        elseif #snap.queue > 0 then
+            snap.playback.song_id = snap.queue[1].song_id
+            snap.jam.current_song_id = snap.queue[1].song_id
+            snap.playback.state = 'PLAYING'
+            snap.playback.position_ms = 0
+            snap.playback.updated_at = now_iso
+        else
+            return cjson.encode({
+                status = 'QUEUE_EMPTY',
+                epoch = snap.epoch,
+                version = snap.version,
+            })
+        end
+    end
+
+elseif cmd_type == 'playback.pause' then
+    event_type = 'playback.updated'
+    if snap.playback.song_id == nil or snap.playback.song_id == cjson.null then
+        return cjson.encode({status = 'INVALID_STATE', epoch = snap.epoch, version = snap.version})
+    end
+    snap.playback.state = 'PAUSED'
+    snap.playback.updated_at = now_iso
+
+elseif cmd_type == 'playback.next' then
+    event_type = 'playback.updated'
+    local cur = snap.playback.song_id
+    local has_cur = cur ~= nil and cur ~= cjson.null
+    local cur_idx = nil
+    if has_cur then
+        for idx, item in ipairs(snap.queue) do
+            if item.song_id == cur then
+                cur_idx = idx
+                break
+            end
+        end
+    end
+
+    if cur_idx and cur_idx < #snap.queue then
+        local nxt = snap.queue[cur_idx + 1]
+        snap.playback.song_id = nxt.song_id
+        snap.jam.current_song_id = nxt.song_id
+        snap.playback.state = 'PLAYING'
+        snap.playback.position_ms = 0
+    elseif (not has_cur) and #snap.queue > 0 then
+        local first = snap.queue[1]
+        snap.playback.song_id = first.song_id
+        snap.jam.current_song_id = first.song_id
+        snap.playback.state = 'PLAYING'
+        snap.playback.position_ms = 0
+    else
+        snap.playback.song_id = cjson.null
+        snap.jam.current_song_id = cjson.null
+        snap.playback.state = 'IDLE'
+        snap.playback.position_ms = 0
+    end
+    snap.playback.updated_at = now_iso
+
+elseif cmd_type == 'playback.seek' then
+    event_type = 'playback.updated'
+    if snap.playback.song_id == nil or snap.playback.song_id == cjson.null then
+        return cjson.encode({status = 'INVALID_STATE', epoch = snap.epoch, version = snap.version})
+    end
+    snap.playback.position_ms = payload.position_ms
+    snap.playback.updated_at = now_iso
+
 else
     return cjson.encode({status = 'UNSUPPORTED', epoch = snap.epoch, version = snap.version})
 end
 
 snap.version = snap.version + 1
 redis.call('SET', state_key, cjson.encode(snap))
-redis.call('HSET', ops_key, op_id, snap.version)
+redis.call('HSET', ops_key, op_id, event_type)
 redis.call('EXPIRE', ops_key, 600)
 
-return cjson.encode({status = 'OK', snapshot = snap})
+return cjson.encode({status = 'OK', event_type = event_type, snapshot = snap})
 """
 
 
@@ -102,11 +334,19 @@ def _now_utc() -> datetime:
     return datetime.now(UTC).replace(microsecond=0)
 
 
-class JamService:
-    """Minimal Redis-backed live Jam state and Pub/Sub coordinator."""
+def _now_iso() -> str:
+    return _now_utc().isoformat().replace("+00:00", "Z")
 
-    def __init__(self, redis: EdgeRedis):
+
+class JamService:
+    """Redis-backed live Jam room lifecycle, ACLs, atomic Lua mutations, and Pub/Sub."""
+
+    def __init__(self, redis: EdgeRedis, presence: PresenceService):
         self.redis = redis
+        self.presence = presence
+        self._join_script = self.redis.client.register_script(_JOIN_LUA)
+        self._leave_script = self.redis.client.register_script(_LEAVE_LUA)
+        self._patch_script = self.redis.client.register_script(_PATCH_LUA)
         self._mutate_script = self.redis.client.register_script(_MUTATION_LUA)
 
     def _state_key(self, jam_id: str) -> str:
@@ -119,6 +359,16 @@ class JamService:
         return self.redis.key("jam", jam_id, "events")
 
     async def create_jam(self, user: AuthUser, body: JamCreate) -> RoomSnapshot:
+        host_coords: tuple[float, float] | None = None
+        if body.visibility == "NEARBY_PUBLIC":
+            host_coords = await self.presence.get_fresh_coords(user.user_id)
+            if host_coords is None:
+                fail(
+                    409,
+                    "LOCATION_REQUIRED",
+                    "Send PUT /api/v1/presence/me before creating a NEARBY_PUBLIC Jam",
+                )
+
         jam_id = f"jam-{uuid4().hex[:10]}"
         queue = [
             QueueItem(item_id=f"q-{uuid4().hex[:8]}", song_id=song_id, added_by=user.user_id)
@@ -149,84 +399,224 @@ class JamService:
             await self.redis.client.set(self._state_key(jam_id), snapshot.model_dump_json())
         except RedisError:
             fail(503, "JAM_STORE_UNAVAILABLE", "Edge Jam store is unavailable")
+
+        if host_coords is not None:
+            await self.presence.index_jam(jam_id, host_coords[0], host_coords[1])
+
         return snapshot
 
-    async def get_jam(self, jam_id: str) -> RoomSnapshot:
+    async def get_jam(self, jam_id: str, viewer: AuthUser | None = None) -> RoomSnapshot:
         try:
             raw = await self.redis.client.get(self._state_key(jam_id))
         except RedisError:
             fail(503, "JAM_STORE_UNAVAILABLE", "Edge Jam store is unavailable")
         if raw is None:
             fail(404, "NOT_FOUND", "Jam room not found")
-        return RoomSnapshot.model_validate_json(raw)
+        snapshot = RoomSnapshot.model_validate_json(raw)
+        if viewer is not None and snapshot.jam.visibility == "PRIVATE":
+            if not any(m.user_id == viewer.user_id for m in snapshot.members):
+                fail(404, "NOT_FOUND", "Jam room not found")
+        return snapshot
 
-    async def join_jam(self, jam_id: str, user: AuthUser) -> RoomSnapshot:
-        snapshot = await self.get_jam(jam_id)
-        if any(m.user_id == user.user_id for m in snapshot.members):
-            return snapshot
-
-        if snapshot.jam.visibility == "PRIVATE":
-            fail(403, "FORBIDDEN", "Private Jam requires an explicit invite")
-
-        snapshot.members.append(Member(user_id=user.user_id, role="PARTICIPANT"))
-        snapshot.jam.participant_count = len(snapshot.members)
-        snapshot.version += 1
+    async def patch_jam(self, jam_id: str, user: AuthUser, body: JamPatch) -> RoomSnapshot:
+        patch_data = body.model_dump(exclude_unset=True, exclude={"expected_version"})
+        host_coords: tuple[float, float] | None = None
+        if patch_data.get("visibility") == "NEARBY_PUBLIC":
+            host_coords = await self.presence.get_fresh_coords(user.user_id)
+            if host_coords is None:
+                fail(
+                    409,
+                    "LOCATION_REQUIRED",
+                    "Send PUT /api/v1/presence/me before switching Jam to NEARBY_PUBLIC",
+                )
 
         try:
-            await self.redis.client.set(self._state_key(jam_id), snapshot.model_dump_json())
-            event = WSEvent(
-                type="room.updated",
-                op_id=None,
-                epoch=snapshot.epoch,
-                version=snapshot.version,
-                payload=snapshot.model_dump(mode="json"),
+            raw_result = await self._patch_script(
+                keys=[self._state_key(jam_id)],
+                args=[user.user_id, body.expected_version, json.dumps(patch_data)],
             )
+        except RedisError:
+            fail(503, "JAM_STORE_UNAVAILABLE", "Edge Jam store is unavailable")
+
+        result = json.loads(raw_result)
+        status = result["status"]
+        if status == "NOT_FOUND":
+            fail(404, "NOT_FOUND", "Jam room not found")
+        if status == "FORBIDDEN":
+            fail(403, "FORBIDDEN", "Only the Jam host can update room settings")
+        if status == "VERSION_CONFLICT":
+            fail(
+                409,
+                "VERSION_CONFLICT",
+                f"Stale expected_version; current version is {result['version']}",
+            )
+
+        snapshot = RoomSnapshot.model_validate(result["snapshot"])
+        if snapshot.jam.visibility == "NEARBY_PUBLIC" and host_coords is not None:
+            await self.presence.index_jam(jam_id, host_coords[0], host_coords[1])
+        elif result.get("prev_visibility") == "NEARBY_PUBLIC" and (
+            snapshot.jam.visibility != "NEARBY_PUBLIC"
+        ):
+            await self.presence.remove_jam(jam_id)
+
+        await self._publish_event(jam_id, "room.updated", snapshot)
+        return snapshot
+
+    async def join_jam(self, jam_id: str, user: AuthUser) -> RoomSnapshot:
+        current = await self.get_jam(jam_id)
+        if any(m.user_id == user.user_id for m in current.members):
+            return current
+
+        if current.jam.visibility == "PRIVATE":
+            fail(403, "FORBIDDEN", "Private Jam requires an explicit invite")
+
+        if current.jam.visibility == "NEARBY_PUBLIC":
+            user_coords = await self.presence.get_fresh_coords(user.user_id)
+            if user_coords is None:
+                fail(
+                    409,
+                    "LOCATION_REQUIRED",
+                    "Send PUT /api/v1/presence/me before joining a NEARBY_PUBLIC Jam",
+                )
+            distance_m = await self.presence.jam_distance_m(user.user_id, jam_id)
+            if distance_m is not None and distance_m > NEARBY_MAX_RADIUS_M:
+                fail(403, "OUT_OF_RANGE", "You must be within 3 km to join this nearby Jam")
+
+        try:
+            raw_result = await self._join_script(
+                keys=[self._state_key(jam_id)],
+                args=[user.user_id],
+            )
+        except RedisError:
+            fail(503, "JAM_STORE_UNAVAILABLE", "Edge Jam store is unavailable")
+
+        result = json.loads(raw_result)
+        status = result["status"]
+        if status == "NOT_FOUND":
+            fail(404, "NOT_FOUND", "Jam room not found")
+        if status == "FORBIDDEN":
+            fail(403, "FORBIDDEN", "Private Jam requires an explicit invite")
+
+        snapshot = RoomSnapshot.model_validate(result["snapshot"])
+        if status == "OK":
+            await self._publish_event(jam_id, "room.updated", snapshot)
+        return snapshot
+
+    async def leave_jam(self, jam_id: str, user: AuthUser) -> None:
+        try:
+            raw_result = await self._leave_script(
+                keys=[self._state_key(jam_id)],
+                args=[user.user_id],
+            )
+        except RedisError:
+            fail(503, "JAM_STORE_UNAVAILABLE", "Edge Jam store is unavailable")
+
+        result = json.loads(raw_result)
+        status = result["status"]
+        if status == "NOT_FOUND":
+            fail(404, "NOT_FOUND", "Jam room not found")
+        if status == "FORBIDDEN":
+            fail(403, "FORBIDDEN", "You are not a member of this Jam")
+        if status == "HOST_MUST_END_ROOM":
+            fail(409, "HOST_MUST_END_ROOM", "Host must end the Jam with DELETE /api/v1/jams/{id}")
+
+        snapshot = RoomSnapshot.model_validate(result["snapshot"])
+        await self._publish_event(jam_id, "room.updated", snapshot)
+
+    async def delete_jam(self, jam_id: str, user: AuthUser) -> None:
+        snapshot = await self.get_jam(jam_id)
+        if snapshot.jam.host_id != user.user_id:
+            fail(403, "FORBIDDEN", "Only the Jam host can end this room")
+
+        closed_event = WSEvent(
+            type="room.closed",
+            op_id=None,
+            epoch=snapshot.epoch,
+            version=snapshot.version,
+            payload={"jam_id": jam_id},
+        )
+        try:
+            pipe = self.redis.client.pipeline()
+            pipe.delete(self._state_key(jam_id), self._ops_key(jam_id))
+            pipe.publish(self.events_channel(jam_id), closed_event.model_dump_json())
+            await pipe.execute()
+        except RedisError:
+            fail(503, "JAM_STORE_UNAVAILABLE", "Edge Jam store is unavailable")
+
+        await self.presence.remove_jam(jam_id)
+
+    async def _publish_event(self, jam_id: str, event_type: str, snapshot: RoomSnapshot) -> None:
+        event = WSEvent(
+            type=event_type,
+            op_id=None,
+            epoch=snapshot.epoch,
+            version=snapshot.version,
+            payload=snapshot.model_dump(mode="json"),
+        )
+        try:
             await self.redis.client.publish(self.events_channel(jam_id), event.model_dump_json())
         except RedisError:
             fail(503, "JAM_STORE_UNAVAILABLE", "Edge Jam store is unavailable")
-        return snapshot
+
+    @staticmethod
+    def _validate_ws_payload(command: WSCommand) -> tuple[dict | None, str | None]:
+        """Validate command-specific payload fields before invoking Redis Lua."""
+        p = command.payload
+        if command.type == "queue.add":
+            song_id = p.get("song_id")
+            if not isinstance(song_id, str) or not song_id.strip():
+                return None, "queue.add requires a non-empty string song_id"
+            return {"song_id": song_id.strip()}, None
+
+        if command.type == "queue.remove":
+            item_id = p.get("item_id")
+            if not isinstance(item_id, str) or not item_id.strip():
+                return None, "queue.remove requires a non-empty string item_id"
+            return {"item_id": item_id.strip()}, None
+
+        if command.type == "queue.reorder":
+            item_ids = p.get("item_ids")
+            if not isinstance(item_ids, list) or not all(
+                isinstance(i, str) and i.strip() for i in item_ids
+            ):
+                return None, "queue.reorder requires item_ids as a list of non-empty strings"
+            return {"item_ids": [i.strip() for i in item_ids]}, None
+
+        if command.type == "playback.play":
+            item_id = p.get("item_id")
+            if item_id is not None and (not isinstance(item_id, str) or not item_id.strip()):
+                return None, "playback.play item_id must be a non-empty string when provided"
+            return {"item_id": item_id.strip() if isinstance(item_id, str) else None}, None
+
+        if command.type in ("playback.pause", "playback.next"):
+            return {}, None
+
+        if command.type == "playback.seek":
+            pos = p.get("position_ms")
+            if isinstance(pos, bool) or not isinstance(pos, int) or pos < 0:
+                return None, "playback.seek requires a non-negative integer position_ms"
+            return {"position_ms": pos}, None
+
+        return None, f"Unsupported command type: {command.type}"
 
     async def apply_ws_command(
         self, jam_id: str, user: AuthUser, command: WSCommand, request_id: str
     ) -> tuple[str, WSEvent]:
-        """Execute an atomic Jam mutation.
+        """Execute an atomic Jam mutation via Redis Lua.
 
         Returns `(outcome, event)`:
           - `"BROADCAST"`: mutation committed & already published to Redis Pub/Sub.
           - `"DIRECT"`: duplicate or error event to be sent only to the requesting socket.
         """
-        if command.type == "queue.add":
-            arg_value = command.payload.get("song_id")
-            if not isinstance(arg_value, str) or not arg_value.strip():
-                snap = await self.get_jam(jam_id)
-                return "DIRECT", self._error_event(
-                    command.op_id,
-                    snap.epoch,
-                    snap.version,
-                    "VALIDATION_ERROR",
-                    "queue.add requires a non-empty string song_id",
-                    request_id,
-                )
-        elif command.type == "queue.remove":
-            arg_value = command.payload.get("item_id")
-            if not isinstance(arg_value, str) or not arg_value.strip():
-                snap = await self.get_jam(jam_id)
-                return "DIRECT", self._error_event(
-                    command.op_id,
-                    snap.epoch,
-                    snap.version,
-                    "VALIDATION_ERROR",
-                    "queue.remove requires a non-empty string item_id",
-                    request_id,
-                )
-        else:
+        clean_payload, err_msg = self._validate_ws_payload(command)
+        if err_msg is not None:
             snap = await self.get_jam(jam_id)
-            return "DIRECT", self._error_event(
+            return "DIRECT", self.build_error_event(
                 command.op_id,
                 snap.epoch,
                 snap.version,
-                "UNSUPPORTED_COMMAND",
-                f"Unsupported command type: {command.type}",
+                "VALIDATION_ERROR",
+                err_msg,
                 request_id,
             )
 
@@ -240,8 +630,9 @@ class JamService:
                     command.version,
                     command.type,
                     user.user_id,
-                    arg_value.strip(),
+                    json.dumps(clean_payload),
                     new_item_id,
+                    _now_iso(),
                 ],
             )
         except RedisError:
@@ -253,7 +644,7 @@ class JamService:
         if status == "OK":
             snapshot = RoomSnapshot.model_validate(result["snapshot"])
             event = WSEvent(
-                type="queue.updated",
+                type=result["event_type"],
                 op_id=command.op_id,
                 epoch=snapshot.epoch,
                 version=snapshot.version,
@@ -265,7 +656,7 @@ class JamService:
         if status == "DUPLICATE":
             snapshot = RoomSnapshot.model_validate(result["snapshot"])
             event = WSEvent(
-                type="queue.updated",
+                type=result.get("event_type", "queue.updated"),
                 op_id=command.op_id,
                 epoch=snapshot.epoch,
                 version=snapshot.version,
@@ -277,11 +668,14 @@ class JamService:
             "NOT_FOUND": ("NOT_FOUND", "Jam room not found"),
             "EPOCH_CONFLICT": ("EPOCH_CONFLICT", "Stale room epoch; refresh route and reconnect"),
             "VERSION_CONFLICT": ("VERSION_CONFLICT", "Stale room version; resync before retrying"),
-            "FORBIDDEN": ("FORBIDDEN", "Queue editing is not allowed"),
+            "FORBIDDEN": ("FORBIDDEN", "Operation is not permitted for your role or room policy"),
             "ITEM_NOT_FOUND": ("NOT_FOUND", "Queue item not found"),
+            "INVALID_ORDER": ("INVALID_ORDER", "item_ids must contain every queue item once"),
+            "QUEUE_EMPTY": ("QUEUE_EMPTY", "Cannot start playback on an empty queue"),
+            "INVALID_STATE": ("INVALID_STATE", "No active track selected for playback"),
         }
         code, message = error_messages.get(status, ("INTERNAL_ERROR", "Mutation failed"))
-        return "DIRECT", self._error_event(
+        return "DIRECT", self.build_error_event(
             command.op_id,
             result.get("epoch", command.epoch),
             result.get("version", command.version),
@@ -291,7 +685,7 @@ class JamService:
         )
 
     @staticmethod
-    def _error_event(
+    def build_error_event(
         op_id: str | None,
         epoch: int,
         version: int,

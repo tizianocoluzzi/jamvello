@@ -21,7 +21,7 @@ def create_app(config: EdgeConfig | None = None) -> FastAPI:
     async def lifespan(app: FastAPI):
         app.state.redis = EdgeRedis(config.redis_url, prefix=config.redis_key_prefix)
         app.state.presence = PresenceService(app.state.redis, config.presence_ttl_seconds)
-        app.state.jams = JamService(app.state.redis)
+        app.state.jams = JamService(app.state.redis, app.state.presence)
         app.state.verifier = None
 
         if config.auth_mode == "firebase" and config.firebase_project_id:

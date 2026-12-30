@@ -1,13 +1,24 @@
 from datetime import datetime
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 JamVisibility = Literal["PRIVATE", "NEARBY_PUBLIC", "FRIENDS_ONLY", "GLOBAL_PUBLIC"]
 QueuePolicy = Literal["HOST_ONLY", "PARTICIPANTS"]
 MemberRole = Literal["HOST", "PARTICIPANT"]
 PlaybackMode = Literal["IDLE", "PLAYING", "PAUSED"]
 ID = Annotated[str, Field(min_length=1, max_length=128)]
+JamName = Annotated[str, Field(min_length=1, max_length=80)]
+
+WSCommandType = Literal[
+    "queue.add",
+    "queue.remove",
+    "queue.reorder",
+    "playback.play",
+    "playback.pause",
+    "playback.next",
+    "playback.seek",
+]
 
 
 class StrictInput(BaseModel):
@@ -58,14 +69,31 @@ class RoomSnapshot(BaseModel):
 
 
 class JamCreate(StrictInput):
-    name: Annotated[str, Field(min_length=1, max_length=80)]
+    name: JamName
     visibility: JamVisibility = "NEARBY_PUBLIC"
     queue_policy: QueuePolicy = "PARTICIPANTS"
     initial_song_ids: Annotated[list[ID], Field(max_length=100)] = []
 
 
+class JamPatch(StrictInput):
+    expected_version: Annotated[int, Field(ge=1)]
+    name: JamName | None = None
+    visibility: JamVisibility | None = None
+    queue_policy: QueuePolicy | None = None
+
+    @model_validator(mode="after")
+    def require_editable_field(self):
+        editable = self.model_fields_set - {"expected_version"}
+        if not editable:
+            raise ValueError("At least one editable field is required")
+        for field in editable:
+            if getattr(self, field) is None:
+                raise ValueError(f"{field} cannot be null")
+        return self
+
+
 class WSCommand(StrictInput):
-    type: Literal["queue.add", "queue.remove"]
+    type: WSCommandType
     op_id: ID
     epoch: Annotated[int, Field(ge=1)]
     version: Annotated[int, Field(ge=1)]

@@ -25,6 +25,7 @@ class AuthUser:
     display_name: str
     avatar_url: str | None = None
     status: str | None = None
+    token_expires_at: float | None = None
 
 
 def _dev_user_for_token(token: str) -> AuthUser | None:
@@ -63,12 +64,14 @@ class FirebaseVerifier:
 
         uid = decoded["uid"]
         name = decoded.get("name") or uid
+        exp = decoded.get("exp")
         return AuthUser(
             user_id=uid,
             firebase_uid=uid,
             username=uid,
             display_name=name,
             avatar_url=decoded.get("picture"),
+            token_expires_at=float(exp) if isinstance(exp, (int, float)) else None,
         )
 
     def ready(self):

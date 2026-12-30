@@ -3,6 +3,8 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.jams.schemas import JamSummary
+
 DistanceBucket = Literal["UNDER_500M", "500M_TO_1KM", "1KM_TO_3KM"]
 
 
@@ -35,7 +37,12 @@ class NearbyListener(BaseModel):
     current_song_id: str | None
 
 
+class NearbyJam(BaseModel):
+    jam: JamSummary
+    distance_bucket: DistanceBucket
+
+
 class NearbyResponse(BaseModel):
     listeners: list[NearbyListener]
-    jams: list[dict]
+    jams: list[NearbyJam]
     radius_m: int
