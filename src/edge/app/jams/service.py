@@ -1,9 +1,12 @@
+import asyncio
 import json
+from contextlib import suppress
 from datetime import UTC, datetime
 from uuid import uuid4
 
 from redis.exceptions import RedisError
 
+from app.cloud_sync.client import CloudSyncClient
 from app.core.auth import AuthUser
 from app.core.errors import fail
 from app.core.redis_client import EdgeRedis
@@ -339,11 +342,18 @@ def _now_iso() -> str:
 
 
 class JamService:
-    """Redis-backed live Jam room lifecycle, ACLs, atomic Lua mutations, and Pub/Sub."""
+    """Redis-backed live Jam room lifecycle, ACLs, atomic Lua mutations, and Cloud sync."""
 
-    def __init__(self, redis: EdgeRedis, presence: PresenceService):
+    def __init__(
+        self,
+        redis: EdgeRedis,
+        presence: PresenceService,
+        cloud: CloudSyncClient | None = None,
+    ):
         self.redis = redis
         self.presence = presence
+        self.cloud = cloud
+        self._bg_tasks: set[asyncio.Task] = set()
         self._join_script = self.redis.client.register_script(_JOIN_LUA)
         self._leave_script = self.redis.client.register_script(_LEAVE_LUA)
         self._patch_script = self.redis.client.register_script(_PATCH_LUA)
@@ -358,6 +368,16 @@ class JamService:
     def events_channel(self, jam_id: str) -> str:
         return self.redis.key("jam", jam_id, "events")
 
+    async def close(self) -> None:
+        """Drain or cancel any in-flight asynchronous Cloud checkpoint tasks on shutdown."""
+        if not self._bg_tasks:
+            return
+        tasks = list(self._bg_tasks)
+        for task in tasks:
+            task.cancel()
+        with suppress(asyncio.CancelledError):
+            await asyncio.gather(*tasks, return_exceptions=True)
+
     async def create_jam(self, user: AuthUser, body: JamCreate) -> RoomSnapshot:
         host_coords: tuple[float, float] | None = None
         if body.visibility == "NEARBY_PUBLIC":
@@ -368,6 +388,12 @@ class JamService:
                     "LOCATION_REQUIRED",
                     "Send PUT /api/v1/presence/me before creating a NEARBY_PUBLIC Jam",
                 )
+
+        if self.cloud and self.cloud.enabled and body.initial_song_ids:
+            for song_id in body.initial_song_ids:
+                song_status, _ = await self.cloud.get_song(song_id, user.raw_token)
+                if song_status == "NOT_FOUND":
+                    fail(404, "NOT_FOUND", f"Song {song_id} not found in Cloud catalog")
 
         jam_id = f"jam-{uuid4().hex[:10]}"
         queue = [
@@ -395,6 +421,12 @@ class JamService:
                 updated_at=_now_utc(),
             ),
         )
+
+        if self.cloud and self.cloud.enabled:
+            route = await self.cloud.register_jam(snapshot)
+            if route is not None:
+                snapshot.epoch = route.epoch
+
         try:
             await self.redis.client.set(self._state_key(jam_id), snapshot.model_dump_json())
         except RedisError:
@@ -410,11 +442,37 @@ class JamService:
             raw = await self.redis.client.get(self._state_key(jam_id))
         except RedisError:
             fail(503, "JAM_STORE_UNAVAILABLE", "Edge Jam store is unavailable")
-        if raw is None:
+
+        snapshot: RoomSnapshot | None = RoomSnapshot.model_validate_json(raw) if raw else None
+
+        # Cloud Fallback recovery: when running as EDGE_ROLE=fallback and a room is not yet
+        # in local Redis, claim ownership from Cloud (bumping epoch) and hydrate local state.
+        if snapshot is None and self.cloud and self.cloud.should_claim_on_miss:
+            claimed = await self.cloud.claim_jam(jam_id)
+            if claimed is not None and claimed.snapshot is not None:
+                snapshot = claimed.snapshot
+                snapshot.epoch = claimed.route.epoch
+                try:
+                    await self.redis.client.set(
+                        self._state_key(jam_id), snapshot.model_dump_json()
+                    )
+                except RedisError:
+                    fail(503, "JAM_STORE_UNAVAILABLE", "Edge Jam store is unavailable")
+
+        if snapshot is None:
             fail(404, "NOT_FOUND", "Jam room not found")
-        snapshot = RoomSnapshot.model_validate_json(raw)
-        if viewer is not None and snapshot.jam.visibility == "PRIVATE":
-            if not any(m.user_id == viewer.user_id for m in snapshot.members):
+
+        if viewer is not None:
+            is_member = any(m.user_id == viewer.user_id for m in snapshot.members)
+            if not is_member and snapshot.jam.visibility == "PRIVATE":
+                fail(404, "NOT_FOUND", "Jam room not found")
+            if (
+                not is_member
+                and snapshot.jam.visibility == "FRIENDS_ONLY"
+                and self.cloud
+                and self.cloud.enabled
+                and snapshot.jam.host_id not in viewer.friend_ids
+            ):
                 fail(404, "NOT_FOUND", "Jam room not found")
         return snapshot
 
@@ -459,6 +517,10 @@ class JamService:
         ):
             await self.presence.remove_jam(jam_id)
 
+        fenced = await self._sync_checkpoint(snapshot)
+        if fenced:
+            fail(409, "EPOCH_CONFLICT", "Room ownership moved to another service; refresh route")
+
         await self._publish_event(jam_id, "room.updated", snapshot)
         return snapshot
 
@@ -469,6 +531,14 @@ class JamService:
 
         if current.jam.visibility == "PRIVATE":
             fail(403, "FORBIDDEN", "Private Jam requires an explicit invite")
+
+        if (
+            current.jam.visibility == "FRIENDS_ONLY"
+            and self.cloud
+            and self.cloud.enabled
+            and current.jam.host_id not in user.friend_ids
+        ):
+            fail(403, "FORBIDDEN", "Only accepted friends of the host can join this Jam")
 
         if current.jam.visibility == "NEARBY_PUBLIC":
             user_coords = await self.presence.get_fresh_coords(user.user_id)
@@ -499,6 +569,13 @@ class JamService:
 
         snapshot = RoomSnapshot.model_validate(result["snapshot"])
         if status == "OK":
+            fenced = await self._sync_checkpoint(snapshot)
+            if fenced:
+                fail(
+                    409,
+                    "EPOCH_CONFLICT",
+                    "Room ownership moved to another service; refresh route",
+                )
             await self._publish_event(jam_id, "room.updated", snapshot)
         return snapshot
 
@@ -521,6 +598,9 @@ class JamService:
             fail(409, "HOST_MUST_END_ROOM", "Host must end the Jam with DELETE /api/v1/jams/{id}")
 
         snapshot = RoomSnapshot.model_validate(result["snapshot"])
+        fenced = await self._sync_checkpoint(snapshot)
+        if fenced:
+            fail(409, "EPOCH_CONFLICT", "Room ownership moved to another service; refresh route")
         await self._publish_event(jam_id, "room.updated", snapshot)
 
     async def delete_jam(self, jam_id: str, user: AuthUser) -> None:
@@ -544,6 +624,49 @@ class JamService:
             fail(503, "JAM_STORE_UNAVAILABLE", "Edge Jam store is unavailable")
 
         await self.presence.remove_jam(jam_id)
+
+    async def _evict_stale_room(self, jam_id: str, epoch: int, version: int) -> None:
+        """Zombie Edge fencing: drop local state and force stray WS clients to re-route."""
+        fencing_event = self.build_error_event(
+            None,
+            epoch,
+            version,
+            "EPOCH_CONFLICT",
+            "Room ownership transferred to another service; refresh route and reconnect",
+            "fencing",
+        )
+        try:
+            pipe = self.redis.client.pipeline()
+            pipe.delete(self._state_key(jam_id), self._ops_key(jam_id))
+            pipe.publish(self.events_channel(jam_id), fencing_event.model_dump_json())
+            await pipe.execute()
+        except RedisError:
+            pass
+        await self.presence.remove_jam(jam_id)
+
+    async def _checkpoint_and_fence(self, snapshot: RoomSnapshot) -> bool:
+        """Send a Cloud checkpoint and evict local room if Cloud returns 409 EPOCH_CONFLICT."""
+        if not self.cloud or not self.cloud.enabled:
+            return False
+        result = await self.cloud.checkpoint_jam(snapshot)
+        if result.status == "EPOCH_CONFLICT":
+            await self._evict_stale_room(snapshot.jam.jam_id, snapshot.epoch, snapshot.version)
+            return True
+        if result.status == "UNAVAILABLE" and self.cloud.strict:
+            fail(503, "CLOUD_CHECKPOINT_UNAVAILABLE", "Cloud checkpoint failed in strict mode")
+        return False
+
+    async def _sync_checkpoint(self, snapshot: RoomSnapshot) -> bool:
+        """Dispatch Cloud checkpoint either synchronously or as a tracked background task."""
+        if not self.cloud or not self.cloud.enabled:
+            return False
+        if self.cloud.strict or self.cloud.config.cloud_checkpoint_mode == "sync":
+            return await self._checkpoint_and_fence(snapshot)
+
+        task = asyncio.create_task(self._checkpoint_and_fence(snapshot))
+        self._bg_tasks.add(task)
+        task.add_done_callback(self._bg_tasks.discard)
+        return False
 
     async def _publish_event(self, jam_id: str, event_type: str, snapshot: RoomSnapshot) -> None:
         event = WSEvent(
@@ -602,7 +725,7 @@ class JamService:
     async def apply_ws_command(
         self, jam_id: str, user: AuthUser, command: WSCommand, request_id: str
     ) -> tuple[str, WSEvent]:
-        """Execute an atomic Jam mutation via Redis Lua.
+        """Execute an atomic Jam mutation via Redis Lua, with Cloud catalog & checkpoint sync.
 
         Returns `(outcome, event)`:
           - `"BROADCAST"`: mutation committed & already published to Redis Pub/Sub.
@@ -619,6 +742,42 @@ class JamService:
                 err_msg,
                 request_id,
             )
+
+        # Optional Cloud catalog validation (song existence & seek duration bounds)
+        if self.cloud and self.cloud.enabled:
+            if command.type == "queue.add":
+                song_status, _ = await self.cloud.get_song(
+                    clean_payload["song_id"], user.raw_token
+                )
+                if song_status == "NOT_FOUND":
+                    snap = await self.get_jam(jam_id)
+                    return "DIRECT", self.build_error_event(
+                        command.op_id,
+                        snap.epoch,
+                        snap.version,
+                        "NOT_FOUND",
+                        "Song not found in Cloud catalog",
+                        request_id,
+                    )
+            elif command.type == "playback.seek":
+                snap = await self.get_jam(jam_id)
+                if snap.playback.song_id is not None:
+                    song_status, song = await self.cloud.get_song(
+                        snap.playback.song_id, user.raw_token
+                    )
+                    if (
+                        song_status == "FOUND"
+                        and song is not None
+                        and clean_payload["position_ms"] > song.duration_ms
+                    ):
+                        return "DIRECT", self.build_error_event(
+                            command.op_id,
+                            snap.epoch,
+                            snap.version,
+                            "INVALID_POSITION",
+                            "position_ms exceeds the song duration",
+                            request_id,
+                        )
 
         new_item_id = f"q-{uuid4().hex[:8]}"
         try:
@@ -643,6 +802,17 @@ class JamService:
 
         if status == "OK":
             snapshot = RoomSnapshot.model_validate(result["snapshot"])
+            fenced = await self._sync_checkpoint(snapshot)
+            if fenced:
+                return "DIRECT", self.build_error_event(
+                    command.op_id,
+                    snapshot.epoch,
+                    snapshot.version,
+                    "EPOCH_CONFLICT",
+                    "Room ownership transferred to another service; refresh route and reconnect",
+                    request_id,
+                )
+
             event = WSEvent(
                 type=result["event_type"],
                 op_id=command.op_id,

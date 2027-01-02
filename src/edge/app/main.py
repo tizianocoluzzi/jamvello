@@ -5,6 +5,7 @@ from uuid import uuid4
 from fastapi import APIRouter, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.cloud_sync.client import CloudSyncClient
 from app.core.auth import FirebaseVerifier
 from app.core.config import EdgeConfig
 from app.core.errors import Error, fail, install_handlers
@@ -20,19 +21,30 @@ def create_app(config: EdgeConfig | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         app.state.redis = EdgeRedis(config.redis_url, prefix=config.redis_key_prefix)
+        app.state.cloud = CloudSyncClient(config, app.state.redis)
         app.state.presence = PresenceService(app.state.redis, config.presence_ttl_seconds)
-        app.state.jams = JamService(app.state.redis, app.state.presence)
+        app.state.jams = JamService(app.state.redis, app.state.presence, app.state.cloud)
         app.state.verifier = None
 
         if config.auth_mode == "firebase" and config.firebase_project_id:
             app.state.verifier = FirebaseVerifier(config.firebase_project_id)
         if config.auth_mode == "dev":
             logging.getLogger("jamvello.edge").warning(
-                "DEV AUTH enabled on Edge (%s): fixed local tokens accepted", config.edge_id
+                "DEV AUTH enabled on Edge (%s): local dev tokens accepted", config.edge_id
+            )
+        if app.state.cloud.enabled:
+            logging.getLogger("jamvello.edge").info(
+                "Cloud sync enabled (%s, role=%s, checkpoint=%s) -> %s",
+                config.cloud_sync_mode,
+                config.edge_role,
+                config.cloud_checkpoint_mode,
+                config.cloud_base_url,
             )
         try:
             yield
         finally:
+            await app.state.jams.close()
+            await app.state.cloud.close()
             await app.state.redis.close()
             if app.state.verifier:
                 app.state.verifier.close()
@@ -43,7 +55,7 @@ def create_app(config: EdgeConfig | None = None) -> FastAPI:
         lifespan=lifespan,
         description=(
             "Edge proximity discovery (Redis GEO), live Jam rooms (REST + WebSockets), "
-            "and future authorized media cache."
+            "Cloud control-plane sync, and future authorized media cache."
         ),
     )
     app.state.config = config
@@ -80,6 +92,8 @@ def create_app(config: EdgeConfig | None = None) -> FastAPI:
             )
         if request.app.state.verifier:
             request.app.state.verifier.ready()
+        if request.app.state.cloud.strict and not await request.app.state.cloud.health_check():
+            fail(503, "CLOUD_UNAVAILABLE", "Cloud control plane is unreachable")
         return {"status": "ready", "edge_id": config.edge_id}
 
     api = APIRouter(

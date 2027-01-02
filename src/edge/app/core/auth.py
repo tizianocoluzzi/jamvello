@@ -1,5 +1,5 @@
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from typing import Annotated
 
 import firebase_admin
@@ -26,6 +26,10 @@ class AuthUser:
     avatar_url: str | None = None
     status: str | None = None
     token_expires_at: float | None = None
+    discovery_enabled: bool = True
+    profile_visibility: str = "PUBLIC"
+    friend_ids: frozenset[str] = frozenset()
+    raw_token: str = field(default="", repr=False)
 
 
 def _dev_user_for_token(token: str) -> AuthUser | None:
@@ -38,6 +42,7 @@ def _dev_user_for_token(token: str) -> AuthUser | None:
         firebase_uid=f"dev:{token}",
         username=token,
         display_name=f"Dev {suffix.capitalize()}",
+        raw_token=token,
     )
 
 
@@ -72,6 +77,7 @@ class FirebaseVerifier:
             display_name=name,
             avatar_url=decoded.get("picture"),
             token_expires_at=float(exp) if isinstance(exp, (int, float)) else None,
+            raw_token=token,
         )
 
     def ready(self):
@@ -85,7 +91,7 @@ class FirebaseVerifier:
 
 
 def verify_raw_token(app, token: str | None) -> AuthUser:
-    """Verify a raw Bearer token string (shared by REST dependencies and WebSocket handshakes)."""
+    """Verify a raw Bearer token locally (dev mode or Firebase ID token)."""
     if not token:
         fail(401, "UNAUTHENTICATED", "A Bearer token is required")
 
@@ -102,6 +108,27 @@ def verify_raw_token(app, token: str | None) -> AuthUser:
     return verifier.verify(token)
 
 
+async def resolve_authenticated_user(app, token: str | None) -> AuthUser:
+    """Verify token locally, then hydrate authoritative profile/consent/friends from Cloud."""
+    user = verify_raw_token(app, token)
+    cloud = getattr(app.state, "cloud", None)
+    if cloud is not None and cloud.enabled and token:
+        resolved = await cloud.resolve_user(token)
+        if resolved is not None:
+            return replace(
+                user,
+                user_id=resolved.user_id,
+                username=resolved.username,
+                display_name=resolved.display_name,
+                avatar_url=resolved.avatar_url,
+                status=resolved.status,
+                discovery_enabled=resolved.discovery_enabled,
+                profile_visibility=resolved.profile_visibility,
+                friend_ids=frozenset(resolved.friend_ids),
+            )
+    return user
+
+
 def extract_bearer_token(auth_header: str | None) -> str | None:
     if not auth_header:
         return None
@@ -111,12 +138,12 @@ def extract_bearer_token(auth_header: str | None) -> str | None:
     return token.strip()
 
 
-def get_current_user(
+async def get_current_user(
     request: Request,
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer_scheme)],
 ) -> AuthUser:
     token = credentials.credentials if credentials else None
-    return verify_raw_token(request.app, token)
+    return await resolve_authenticated_user(request.app, token)
 
 
 CurrentUser = Annotated[AuthUser, Depends(get_current_user)]

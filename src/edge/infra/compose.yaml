@@ -14,14 +14,23 @@ services:
       context: ..
       dockerfile: infra/Dockerfile
       target: runtime
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     environment:
       APP_ENV: development
-      AUTH_MODE: dev
-      EDGE_ID: edge-01
+      AUTH_MODE: ${AUTH_MODE:-dev}
+      EDGE_ID: ${EDGE_ID:-edge-01}
+      EDGE_ROLE: ${EDGE_ROLE:-edge}
       REDIS_URL: redis://redis:6379/0
       REDIS_KEY_PREFIX: jamvello:edge
       PRESENCE_TTL_SECONDS: 60
       WS_PING_INTERVAL_SECONDS: 20
+      WS_PONG_TIMEOUT_SECONDS: 10
+      # Set CLOUD_BASE_URL=http://host.docker.internal:8000 to connect to local src/backend
+      CLOUD_BASE_URL: ${CLOUD_BASE_URL:-}
+      CLOUD_SYNC_MODE: ${CLOUD_SYNC_MODE:-best_effort}
+      CLOUD_CHECKPOINT_MODE: ${CLOUD_CHECKPOINT_MODE:-async}
+      CLOUD_SERVICE_TOKEN: ${CLOUD_SERVICE_TOKEN:-}
     depends_on:
       redis:
         condition: service_healthy

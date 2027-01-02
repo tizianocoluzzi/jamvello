@@ -7,7 +7,7 @@ from uuid import uuid4
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from pydantic import ValidationError
 
-from app.core.auth import AuthUser, extract_bearer_token, verify_raw_token
+from app.core.auth import AuthUser, extract_bearer_token, resolve_authenticated_user
 from app.core.errors import APIError
 from app.jams.schemas import WSCommand, WSEvent
 
@@ -31,6 +31,11 @@ async def _forward_pubsub(websocket: WebSocket, pubsub, user_id: str) -> None:
             if ev_type == "room.closed":
                 await websocket.close(code=1000, reason="ROOM_CLOSED")
                 return
+            if ev_type == "error":
+                code = parsed.get("payload", {}).get("error", {}).get("code")
+                if code == "EPOCH_CONFLICT":
+                    await websocket.close(code=4409, reason="EPOCH_CONFLICT")
+                    return
             if ev_type == "room.updated":
                 members = parsed.get("payload", {}).get("members", [])
                 if not any(m.get("user_id") == user_id for m in members):
@@ -74,7 +79,7 @@ async def jam_websocket(websocket: WebSocket, jam_id: str):
     token = extract_bearer_token(websocket.headers.get("authorization"))
 
     try:
-        user = verify_raw_token(app, token)
+        user = await resolve_authenticated_user(app, token)
     except APIError as exc:
         await websocket.close(code=4401, reason=exc.code)
         return

@@ -26,7 +26,7 @@ async def get_nearby(
     me: CurrentUser,
     radius_m: Annotated[int, Query(ge=50, le=3000)] = 3000,
 ):
-    return await request.app.state.presence.find_nearby(me.user_id, radius_m)
+    return await request.app.state.presence.find_nearby(me, radius_m)
 
 
 @router.post("/jams", response_model=RoomSnapshot, status_code=201, tags=["Jams"])

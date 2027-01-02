@@ -62,6 +62,13 @@ class PresenceService:
         return self.redis.key("presence", "meta", user_id)
 
     async def put_presence(self, user: AuthUser, body: PresenceInput) -> PresenceResponse:
+        if not user.discovery_enabled:
+            fail(
+                403,
+                "DISCOVERY_DISABLED",
+                "Enable discovery in Cloud settings before sending location",
+            )
+
         now = datetime.now(UTC)
         expires_at = (now + timedelta(seconds=self.ttl_seconds)).replace(microsecond=0)
         metadata = {
@@ -72,6 +79,7 @@ class PresenceService:
                 "avatar_url": user.avatar_url,
                 "status": user.status,
             },
+            "profile_visibility": user.profile_visibility,
             "current_song_id": body.current_song_id,
             "observed_at": body.observed_at.astimezone(UTC).isoformat().replace("+00:00", "Z"),
         }
@@ -146,10 +154,17 @@ class PresenceService:
             pipe.zrem(self._exp_key, *expired_ids)
             await pipe.execute()
 
-    async def find_nearby(self, user_id: str, radius_m: int) -> NearbyResponse:
+    async def find_nearby(self, viewer: AuthUser, radius_m: int) -> NearbyResponse:
+        if not viewer.discovery_enabled:
+            fail(
+                403,
+                "DISCOVERY_DISABLED",
+                "Enable discovery in Cloud settings before querying nearby users",
+            )
+
         try:
             await self._prune_expired()
-            user_coords = await self.get_fresh_coords(user_id)
+            user_coords = await self.get_fresh_coords(viewer.user_id)
             if user_coords is None:
                 fail(
                     409,
@@ -158,10 +173,10 @@ class PresenceService:
                 )
             u_lon, u_lat = user_coords
 
-            # 1. Nearby listeners within radius
+            # 1. Nearby listeners within radius (filtered by Cloud profile visibility)
             listener_matches = await self.redis.client.geosearch(
                 self._geo_key,
-                member=user_id,
+                member=viewer.user_id,
                 radius=radius_m,
                 unit="m",
                 withdist=True,
@@ -169,12 +184,17 @@ class PresenceService:
             )
             listeners: list[NearbyListener] = []
             for member_id, distance_m in listener_matches:
-                if member_id == user_id:
+                if member_id == viewer.user_id:
                     continue
                 raw_meta = await self.redis.client.get(self._meta_key(member_id))
                 if raw_meta is None:
                     continue
                 meta = json.loads(raw_meta)
+                visibility = meta.get("profile_visibility", "PUBLIC")
+                if visibility == "PRIVATE":
+                    continue
+                if visibility == "FRIENDS_ONLY" and member_id not in viewer.friend_ids:
+                    continue
                 listeners.append(
                     NearbyListener(
                         user=PublicUser.model_validate(meta["user"]),
